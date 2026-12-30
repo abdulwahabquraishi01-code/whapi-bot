@@ -1,12 +1,6 @@
 const crypto = require("crypto");
 const { getAdmin, sendJson } = require("../lib/server");
 
-function rawBody(req) {
-  if (Buffer.isBuffer(req.body)) return req.body;
-  if (typeof req.body === "string") return Buffer.from(req.body);
-  return Buffer.from(JSON.stringify(req.body || {}));
-}
-
 module.exports = async function handler(req, res) {
   const verifyToken = process.env.META_WEBHOOK_VERIFY_TOKEN;
   if (req.method === "GET") {
@@ -20,13 +14,14 @@ module.exports = async function handler(req, res) {
   try {
     const secret = process.env.META_APP_SECRET;
     if (!secret) return sendJson(res, 503, { error: "Webhook signature secret is not configured" });
+    const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from(typeof req.body === "string" ? req.body : JSON.stringify(req.body || {}));
     const signature = req.headers["x-hub-signature-256"] || "";
-    const expected = "sha256=" + crypto.createHmac("sha256", secret).update(rawBody(req)).digest("hex");
+    const expected = "sha256=" + crypto.createHmac("sha256", secret).update(raw).digest("hex");
     const a = Buffer.from(signature);
     const b = Buffer.from(expected);
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return sendJson(res, 401, { error: "Invalid webhook signature" });
 
-    const payload = req.body || {};
+    const payload = JSON.parse(raw.toString("utf8"));
     const db = getAdmin().firestore();
     const writes = [];
     for (const entry of payload.entry || []) {
@@ -53,3 +48,5 @@ module.exports = async function handler(req, res) {
     return sendJson(res, 500, { error: "Webhook processing failed" });
   }
 };
+
+module.exports.config = { api: { bodyParser: false } };
