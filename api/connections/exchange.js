@@ -54,6 +54,13 @@ module.exports = async function handler(req, res) {
       return sendJson(res, 403, { error: "The selected phone number is not part of the authorized WhatsApp Business Account" });
     }
 
+    const db = getAdmin().firestore();
+    const ref = db.collection("whatsappConnections").doc(String(phoneNumberId));
+    const existing = await ref.get();
+    if (existing.exists && existing.data().ownerUid !== user.uid) {
+      return sendJson(res, 409, { error: "This WhatsApp phone number is already connected to another account" });
+    }
+
     const subscribeUrl = `https://graph.facebook.com/${version}/${wabaId}/subscribed_apps`;
     const subscribeResponse = await fetch(subscribeUrl, {
       method: "POST",
@@ -62,13 +69,6 @@ module.exports = async function handler(req, res) {
     const subscribeResult = await subscribeResponse.json();
     if (!subscribeResponse.ok) {
       return sendJson(res, 502, { error: "WhatsApp account was verified but webhook subscription failed", metaCode: subscribeResult.error?.code || null });
-    }
-
-    const db = getAdmin().firestore();
-    const ref = db.collection("whatsappConnections").doc(String(phoneNumberId));
-    const existing = await ref.get();
-    if (existing.exists && existing.data().ownerUid !== user.uid) {
-      return sendJson(res, 409, { error: "This WhatsApp phone number is already connected to another account" });
     }
 
     await ref.set({
