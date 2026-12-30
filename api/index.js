@@ -5,6 +5,14 @@ module.exports = function handler(req, res) {
   return sendJson(res, 200, {
     service: "Kinetix WhatsAgent API",
     status: "running",
-    endpoints: ["/api/health", "/api/webhook", "/api/messages/send"]
+    version: "0.2.0",
+    capabilities: ["tenant-scoped-agent-management", "whatsapp-webhook-ingestion", "whatsapp-cloud-api-send"],
+    endpoints: [
+      "GET /api/health",
+      "GET|POST /api/agents",
+      "GET|PATCH|DELETE /api/agents/:agentId",
+      "GET|POST /api/webhook",
+      "POST /api/messages/send"
+    ]
   });
 };
