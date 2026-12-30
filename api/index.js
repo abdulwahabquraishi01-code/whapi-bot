@@ -14,6 +14,7 @@ module.exports = function handler(req, res) {
       "GET|POST /api/keys",
       "DELETE /api/keys/:keyId",
       "GET /api/connections",
+      "POST /api/connections/exchange",
       "DELETE /api/connections/:connectionId",
       "GET|POST /api/webhook",
       "POST /api/messages/send"
