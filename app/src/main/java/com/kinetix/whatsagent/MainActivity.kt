@@ -74,6 +74,11 @@ private class WhatsAgentApi(private val base: String, private val anon: String) 
             Agent(x.optString("id"), x.optString("name"), x.optString("instructions"), x.optString("status", "draft"))
         }
     }
+    suspend fun chatWithAgent(token: String, id: String, message: String): String {
+        val response = request("/functions/v1/whatsagent-api/v1/agents/$id/chat", "POST", token,
+            JSONObject().put("message", message))
+        return response.optString("reply").ifBlank { throw Exception("AI returned an empty reply.") }
+    }
     suspend fun createAgent(token: String, name: String, instructions: String) {
         request("/functions/v1/whatsagent-api/v1/agents", "POST", token,
             JSONObject().put("name", name).put("instructions", instructions).put("settings", JSONObject()))
