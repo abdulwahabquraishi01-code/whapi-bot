@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kinetix WhatsAgent — Channels</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141c31;--line:#263451;--muted:#9aabc8;--accent:#6ee7b7;--text:#f4f7ff}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 10% 0,#172746,var(--bg) 45%);font:15px system-ui;color:var(--text);min-height:100vh}.wrap{max-width:980px;margin:auto;padding:26px 16px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}.brand{font-size:22px;font-weight:800}.brand span{color:var(--accent)}.panel{background:#141c31eF;border:1px solid var(--line);border-radius:18px;padding:20px;margin:14px 0;box-shadow:0 18px 50px #0003}.muted,.hint{color:var(--muted)}h1{font-size:clamp(26px,5vw,38px);margin:8px 0}h2{margin:0 0 12px;font-size:19px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}label{display:block;font-size:13px;color:var(--muted);margin:10px 0 6px}input{width:100%;background:#0b1325;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit}button{border:0;border-radius:10px;padding:11px 15px;font-weight:700;background:var(--accent);color:#092017;cursor:pointer;margin:8px 6px 0 0}button.secondary{background:#253451;color:var(--text)}button.danger{background:#512b3b;color:#ffdce6}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.channel{border:1px solid var(--line);border-radius:13px;padding:14px;margin:10px 0;background:#0d1629}.pill{font-size:12px;padding:4px 9px;border-radius:99px;background:#283652;color:#dce8ff}.empty{padding:25px;text-align:center;border:1px dashed var(--line);border-radius:12px;color:var(--muted)}.hidden{display:none!important}#notice{margin-top:12px;color:var(--accent);min-height:22px}.warning{border-left:3px solid #fbbf24;padding:10px 12px;background:#2c2618;color:#fce7b2;border-radius:8px}.small{font-size:12px;color:var(--muted)}@media(max-width:650px){.grid{grid-template-columns:1fr}.wrap{padding:18px 12px}.panel{padding:16px}}
+</style>
+</head>
+<body><main class="wrap">
+<header class="top"><div class="brand">KINETIX <span>WhatsAgent</span></div><span class="pill">Channel Manager</span></header>
+<section class="panel"><p class="muted">YOUR WHATSAPP API WORKSPACE</p><h1>Manage channels</h1><p class="muted">Create and manage your channel records from one dashboard.</p>
+<div class="warning">WhatsApp QR and pairing transport are not configured yet. Creating a channel here does not link a WhatsApp device or activate messaging.</div></section>
+<section class="panel" id="setup"><h2>Connect your Supabase project</h2><p class="hint">Use your project URL and public anon key. Never enter a service-role key here.</p>
+<div class="grid"><div><label for="projectUrl">Supabase project URL</label><input id="projectUrl" placeholder="https://your-project.supabase.co"></div><div><label for="anonKey">Public anon key</label><input id="anonKey" placeholder="eyJ..." autocomplete="off"></div></div>
+<button id="saveConfig">Save configuration</button><span class="small">Stored in this browser only.</span></section>
+<section class="panel hidden" id="auth"><div class="row"><h2>Account access</h2><button class="secondary" id="logout">Sign out</button></div><div class="grid"><div><label for="email">Email</label><input id="email" type="email" autocomplete="email"></div><div><label for="password">Password</label><input id="password" type="password" autocomplete="current-password"></div></div><button id="signIn">Sign in</button><button class="secondary" id="signUp">Create account</button><p class="small">Use your own Supabase Auth project account.</p></section>
+<section class="panel hidden" id="channels"><div class="row"><div><h2>Your channels</h2><p class="muted">Up to 20 channel records</p></div><button id="refresh">Refresh</button></div><div class="row"><input id="channelLabel" placeholder="Channel label (e.g. Support line)" maxlength="80" style="max-width:440px"><button id="create">+ Add channel</button></div><div id="channelList" class="empty">Sign in to load channels.</div></section>
+<div id="notice" role="status" aria-live="polite"></div>
+<footer class="small">Kinetix WhatsAgent · Secure, account-scoped channel management</footer>
+</main>
+<script>
+(() => {
+ const $=id=>document.getElementById(id), apiBase='https://yjcnawiqdhnzpnupkhfn.supabase.co/functions/v1/whatsagent-api';
+ let sb=null;
+ const say=(m,bad=false)=>{ $('notice').textContent=m; $('notice').style.color=bad?'#fda4af':'#6ee7b7'; };
+ function init(){
+  const url=localStorage.getItem('kwa_supabase_url')||'https://yjcnawiqdhnzpnupkhfn.supabase.co';
+  const key=localStorage.getItem('kwa_supabase_anon')||'';
+  $('projectUrl').value=url;$('anonKey').value=key;
+  if(key) connect(url,key);
+ }
+ function connect(url,key){
+  try{if(!window.supabase)throw Error('Supabase SDK failed to load');sb=window.supabase.createClient(url.replace(/\/$/,''),key);$('auth').classList.remove('hidden');$('setup').classList.add('hidden');checkSession();say('Supabase configuration loaded.');}
+  catch(e){say(e.message,true);}
+ }
+ async function checkSession(){const {data}=await sb.auth.getSession();if(data.session){$('channels').classList.remove('hidden');await loadChannels();}else{$('channels').classList.add('hidden');}}
+ async function request(path,method='GET',body){
+  const {data}=await sb.auth.getSession();const token=data.session?.access_token;if(!token)throw Error('Please sign in first.');
+  const key=localStorage.getItem('kwa_supabase_anon');
+  const res=await fetch(apiBase+path,{method,headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'apikey':key},...(body?{body:JSON.stringify(body)}:{})});
+  const dataJson=await res.json().catch(()=>({}));if(!res.ok)throw Error(dataJson.error||'Request failed ('+res.status+')');return dataJson;
+ }
+ async function loadChannels(){
+  try{const data=await request('/v1/connections');const items=data.connections||[];const root=$('channelList');root.className='';
+  if(!items.length){root.className='empty';root.textContent='No channels yet. Add your first channel record.';return;}
+  root.innerHTML='';items.forEach(c=>{const el=document.createElement('article');el.className='channel';const row=document.createElement('div');row.className='row';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=c.label||'Unnamed channel';const meta=document.createElement('div');meta.className='small';meta.textContent=(c.phone_number||'No phone linked')+' · '+(c.provider||'pending_setup');info.append(name,meta);const status=document.createElement('span');status.className='pill';status.textContent=c.status||'pending';row.append(info,status);el.append(row);
+   const note=document.createElement('p');note.className='small';note.textContent='Device not linked — QR/pairing transport unavailable.';el.append(note);
+   if(c.status!=='disconnected'){const btn=document.createElement('button');btn.className='danger';btn.textContent='Disconnect record';btn.onclick=async()=>{if(!confirm('Mark this channel record as disconnected?'))return;try{await request('/v1/connections/'+c.id,'DELETE');say('Channel record disconnected.');await loadChannels();}catch(e){say(e.message,true);}};el.append(btn);}root.append(el);
+  });
+  }catch(e){say(e.message,true);}
+ }
+ $('saveConfig').onclick=()=>{const url=$('projectUrl').value.trim(),key=$('anonKey').value.trim();if(!/^https:\/\//.test(url)||!key){say('Enter a valid project URL and public anon key.',true);return;}localStorage.setItem('kwa_supabase_url',url);localStorage.setItem('kwa_supabase_anon',key);connect(url,key);};
+ $('signIn').onclick=async()=>{try{const {error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;$('channels').classList.remove('hidden');say('Signed in.');await loadChannels();}catch(e){say(e.message,true);}};
+ $('signUp').onclick=async()=>{try{const {error}=await sb.auth.signUp({email:$('email').value.trim(),password:$('password').value});if(error)throw error;say('Sign-up submitted. Check your email if confirmation is enabled.');}catch(e){say(e.message,true);}};
+ $('logout').onclick=async()=>{await sb.auth.signOut();$('channels').classList.add('hidden');say('Signed out.');};
+ $('refresh').onclick=loadChannels;
+ $('create').onclick=async()=>{const label=$('channelLabel').value.trim();if(!label){say('Enter a channel label.',true);return;}try{const result=await request('/v1/connections','POST',{label});$('channelLabel').value='';say(result.note||'Channel record created.');await loadChannels();}catch(e){say(e.message,true);}};
+ init();
+})();
+</script></body></html>
