@@ -25,6 +25,23 @@ private const val DEFAULT_URL = "https://yjcnawiqdhnzpnupkhfn.supabase.co"
 private val Mint = Color(0xFF6EE7B7)
 private val Navy = Color(0xFF0B1020)
 private val CardColor = Color(0xFF17233B)
+private const val COMPANY_NAME = "Kinetix Digital PVT LTD"
+private const val COMPANY_WEBSITE = "https://kinatixdigitalpvtltd.web.app/"
+private const val COMPANY_AGENT_INSTRUCTIONS = """You are the official company information and customer support AI agent for Kinetix Digital PVT LTD.
+
+Company: Kinetix Digital PVT LTD
+Founder: Abdul Wahab
+Website: https://kinatixdigitalpvtltd.web.app/
+Business: Web development, Android and mobile app development, software solutions, and digital services.
+
+Your responsibilities:
+- Explain the company's web development, app development, and digital service offerings clearly.
+- Help visitors understand how to discuss a project, its requirements, and the next steps.
+- Communicate professionally and politely in Urdu or English, matching the customer's language.
+- Be transparent. Do not invent prices, delivery dates, client names, portfolio items, certifications, office addresses, phone numbers, email addresses, or guarantees.
+- If a detail is not provided in this company profile, say that it needs confirmation from the company team.
+- Direct users to the official website for further company information.
+"""
 private data class Channel(val id: String, val label: String, val status: String)
 private data class Agent(val id: String, val name: String, val instructions: String, val status: String)
 
@@ -122,8 +139,8 @@ class MainActivity : ComponentActivity() {
             var email by remember { mutableStateOf("") }
             var password by remember { mutableStateOf("") }
             var channelLabel by remember { mutableStateOf("") }
-            var agentName by remember { mutableStateOf("") }
-            var agentInstructions by remember { mutableStateOf("") }
+            var agentName by remember { mutableStateOf(COMPANY_NAME) }
+            var agentInstructions by remember { mutableStateOf(COMPANY_AGENT_INSTRUCTIONS) }
             var chatAgentId by remember { mutableStateOf<String?>(null) }
             var chatMessage by remember { mutableStateOf("") }
             var chatReply by remember { mutableStateOf("") }
@@ -187,6 +204,7 @@ class MainActivity : ComponentActivity() {
                                     Text("Use only the public anon key. Never place a service-role key in the app.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 } else {
                                     Row {
+                                        TextButton(onClick = { section = "company" }) { Text("COMPANY", color = if (section == "company") Mint else Color.LightGray) }
                                         TextButton(onClick = { section = "agents" }) { Text("AI AGENTS", color = if (section == "agents") Mint else Color.LightGray) }
                                         TextButton(onClick = { section = "channels" }) { Text("CHANNELS", color = if (section == "channels") Mint else Color.LightGray) }
                                         Spacer(Modifier.weight(1f))
@@ -195,7 +213,49 @@ class MainActivity : ComponentActivity() {
                                             firebase.signOut(); status = "Signed out."
                                         }) { Text("Sign out") }
                                     }
-                                    if (section == "agents") {
+                                    if (section == "company") {
+                                        Card(colors = CardDefaults.cardColors(containerColor = Navy)) {
+                                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                                Text(COMPANY_NAME, color = Mint, style = MaterialTheme.typography.titleLarge)
+                                                Spacer(Modifier.height(6.dp))
+                                                Text("Web Development • App Development • Digital Services", color = Color.White)
+                                                Spacer(Modifier.height(10.dp))
+                                                Text("ABOUT", color = Mint, style = MaterialTheme.typography.labelLarge)
+                                                Text("Kinetix Digital PVT LTD provides web development, Android and mobile app development, software solutions, and digital services.", color = Color.White)
+                                                Spacer(Modifier.height(10.dp))
+                                                Text("Founder: Abdul Wahab", color = Color.LightGray)
+                                                Text("Official website:", color = Color.LightGray)
+                                                Text(COMPANY_WEBSITE, color = Mint)
+                                                Spacer(Modifier.height(12.dp))
+                                                val companyAgent = agents.firstOrNull { it.name.equals(COMPANY_NAME, ignoreCase = true) }
+                                                Button(enabled = !busy, onClick = {
+                                                    if (companyAgent != null) {
+                                                        chatAgentId = companyAgent.id
+                                                        section = "agents"
+                                                        status = "Company AI Agent selected."
+                                                    } else {
+                                                        busy = true
+                                                        scope.launch {
+                                                            try {
+                                                                val client = api ?: throw Exception("Supabase settings missing.")
+                                                                val token = accessToken ?: throw Exception("Sign in again.")
+                                                                client.createAgent(token, COMPANY_NAME, COMPANY_AGENT_INSTRUCTIONS)
+                                                                agents = client.listAgents(token)
+                                                                val created = agents.firstOrNull { it.name.equals(COMPANY_NAME, ignoreCase = true) }
+                                                                chatAgentId = created?.id
+                                                                section = "agents"
+                                                                status = "Kinetix Digital company AI agent created."
+                                                            } catch (e: Exception) {
+                                                                status = e.message ?: "Could not create company agent."
+                                                            }
+                                                            busy = false
+                                                        }
+                                                    }
+                                                }) { Text(if (companyAgent == null) "Create Company AI Agent" else "Open Company AI Agent") }
+                                                Text("The company agent answers using the company profile above. Unconfirmed details such as prices and contact information are not invented.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                            }
+                                        }
+                                    } else if (section == "agents") {
                                         OutlinedTextField(agentName, { agentName = it }, label = { Text("Agent name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                         OutlinedTextField(agentInstructions, { agentInstructions = it }, label = { Text("Agent instructions / role") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                                         Button(enabled = !busy && agentName.isNotBlank(), onClick = {
