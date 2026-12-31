@@ -31,3 +31,7 @@ Enable Email/Password Authentication and create the Firestore database in that s
 
 ## WhatsApp connection status
 QR and pairing-code connection are not implemented by this Android client. The backend currently reports that a supported WhatsApp transport is not configured. The app must not display a fake QR code or claim a device is connected.
+
+
+## Official WhatsApp onboarding
+See [docs/META_EMBEDDED_SIGNUP_SETUP.md](docs/META_EMBEDDED_SIGNUP_SETUP.md) for the supported Meta Embedded Signup architecture, required Meta approvals/secrets, and remaining integration steps. This project does not generate fake WhatsApp Web QR codes or emulate device sessions.
