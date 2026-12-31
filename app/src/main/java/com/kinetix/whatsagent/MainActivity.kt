@@ -12,9 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import com.google.android.gms.tasks.Tasks
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -23,6 +20,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val DEFAULT_URL = "https://yjcnawiqdhnzpnupkhfn.supabase.co"
+private const val SUPABASE_PUBLIC_KEY = "sb_publishable_MMT5y9pm4vjIPbGhGJA89w_XctfT-a9"
 private val Mint = Color(0xFF6EE7B7)
 private val Navy = Color(0xFF0B1020)
 private val CardColor = Color(0xFF17233B)
@@ -109,34 +107,11 @@ private class WhatsAgentApi(private val base: String, private val anon: String) 
     }
 }
 
-private class FirebaseStore {
-    private val auth = FirebaseAuth.getInstance()
-    private val db = FirebaseFirestore.getInstance()
-    suspend fun signIn(email: String, password: String): String = withContext(Dispatchers.IO) {
-        Tasks.await(auth.signInWithEmailAndPassword(email, password))
-        auth.currentUser?.uid ?: throw Exception("Firebase user ID missing.")
-    }
-    suspend fun signUp(email: String, password: String): String = withContext(Dispatchers.IO) {
-        Tasks.await(auth.createUserWithEmailAndPassword(email, password))
-        auth.currentUser?.uid ?: throw Exception("Firebase user ID missing.")
-    }
-    suspend fun sync(uid: String, channels: List<Channel>) = withContext(Dispatchers.IO) {
-        val col = db.collection("users").document(uid).collection("channels")
-        channels.forEach { x ->
-            Tasks.await(col.document(x.id).set(mapOf("id" to x.id, "label" to x.label, "status" to x.status, "updatedAt" to System.currentTimeMillis())))
-        }
-    }
-    fun signOut() = auth.signOut()
-}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = getSharedPreferences("kinetix_whatsagent", MODE_PRIVATE)
-        val firebase = FirebaseStore()
         setContent {
-            var project by remember { mutableStateOf(prefs.getString("project", DEFAULT_URL) ?: DEFAULT_URL) }
-            var anon by remember { mutableStateOf("sb_publishable_MMT5y9pm4vjIPbGhGJA89w_XctfT-a9") }
             var email by remember { mutableStateOf("") }
             var password by remember { mutableStateOf("") }
             var channelLabel by remember { mutableStateOf("") }
@@ -146,14 +121,13 @@ class MainActivity : ComponentActivity() {
             var chatMessage by remember { mutableStateOf("") }
             var chatReply by remember { mutableStateOf("") }
             var accessToken by remember { mutableStateOf<String?>(null) }
-            var firebaseUid by remember { mutableStateOf<String?>(null) }
             var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
             var agents by remember { mutableStateOf<List<Agent>>(emptyList()) }
             var section by remember { mutableStateOf("agents") }
             var status by remember { mutableStateOf("Kinetix WhatsAgent is ready. Sign in to manage your workspace.") }
             var busy by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
-            val api = remember(project, anon) { if (anon.isBlank()) null else WhatsAgentApi(project, anon) }
+            val api = remember { WhatsAgentApi(DEFAULT_URL, SUPABASE_PUBLIC_KEY) }
 
             MaterialTheme(colorScheme = darkColorScheme(primary = Mint, background = Navy, surface = CardColor)) {
                 Surface(Modifier.fillMaxSize(), color = Navy) {
@@ -166,17 +140,14 @@ class MainActivity : ComponentActivity() {
                                 Text(if (accessToken == null) "Account access" else "Workspace", color = Color.White, style = MaterialTheme.typography.titleLarge)
                                 Spacer(Modifier.height(10.dp))
                                 if (accessToken == null) {
-                                    OutlinedTextField(project, { project = it }, label = { Text("Supabase URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                    OutlinedTextField(anon, { anon = it }, label = { Text("Supabase public anon key") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                     OutlinedTextField(email, { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                     OutlinedTextField(password, { password = it }, label = { Text("Password") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
                                     Row {
                                         Button(enabled = !busy, onClick = {
                                             busy = true
-                                            prefs.edit().putString("project", project).putString("anon", anon).apply()
                                             scope.launch {
                                                 try {
-                                                    val client = api ?: throw Exception("Enter the Supabase public anon key.")
+                                                    val client = api
                                                     val token = client.login(email.trim(), password)
                                                     val ch = client.listChannels(token)
                                                     val ag = client.listAgents(token)
@@ -199,7 +170,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }) { Text("Sign up") }
                                     }
-                                    Text("Use only the public anon key. Never place a service-role key in the app.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                    Text("Sign in with your Kinetix email and password. New accounts may require email verification.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 } else {
                                     Row {
                                         TextButton(onClick = { section = "company" }) { Text("COMPANY", color = if (section == "company") Mint else Color.LightGray) }
@@ -207,8 +178,8 @@ class MainActivity : ComponentActivity() {
                                         TextButton(onClick = { section = "channels" }) { Text("CHANNELS", color = if (section == "channels") Mint else Color.LightGray) }
                                         Spacer(Modifier.weight(1f))
                                         TextButton(onClick = {
-                                            accessToken = null; firebaseUid = null; channels = emptyList(); agents = emptyList()
-                                            firebase.signOut(); status = "Signed out."
+                                            accessToken = null; channels = emptyList(); agents = emptyList()
+                                            status = "Signed out."
                                         }) { Text("Sign out") }
                                     }
                                     if (section == "company") {
@@ -235,7 +206,7 @@ class MainActivity : ComponentActivity() {
                                                         busy = true
                                                         scope.launch {
                                                             try {
-                                                                val client = api ?: throw Exception("Supabase settings missing.")
+                                                                val client = api
                                                                 val token = accessToken ?: throw Exception("Sign in again.")
                                                                 client.createAgent(token, COMPANY_NAME, COMPANY_AGENT_INSTRUCTIONS)
                                                                 agents = client.listAgents(token)
@@ -279,7 +250,6 @@ class MainActivity : ComponentActivity() {
                                                     val token = accessToken ?: throw Exception("Sign in again.")
                                                     client.createChannel(token, channelLabel.trim())
                                                     channelLabel = ""; channels = client.listChannels(token)
-                                                    firebaseUid?.let { firebase.sync(it, channels) }
                                                     status = "Channel record created. WhatsApp transport is not yet connected."
                                                 } catch (e: Exception) { status = e.message ?: "Channel creation failed." }
                                                 busy = false
@@ -294,7 +264,6 @@ class MainActivity : ComponentActivity() {
                                                     val client = api ?: throw Exception("Supabase settings missing.")
                                                     val token = accessToken ?: throw Exception("Sign in again.")
                                                     channels = client.listChannels(token); agents = client.listAgents(token)
-                                                    firebaseUid?.let { firebase.sync(it, channels) }
                                                     status = "Workspace refreshed."
                                                 } catch (e: Exception) { status = e.message ?: "Refresh failed." }
                                                 busy = false
@@ -397,7 +366,7 @@ class MainActivity : ComponentActivity() {
                                                     scope.launch { try {
                                                         val client = api ?: throw Exception("Supabase settings missing.")
                                                         client.disconnect(accessToken ?: throw Exception("Sign in again."), channel.id)
-                                                        channels = client.listChannels(accessToken!!); firebaseUid?.let { firebase.sync(it, channels) }
+                                                        channels = client.listChannels(accessToken!!)
                                                         status = "Channel disconnected."
                                                     } catch (e: Exception) { status = e.message ?: "Disconnect failed." }; busy = false }
                                                 }) { Text("Disconnect") }
