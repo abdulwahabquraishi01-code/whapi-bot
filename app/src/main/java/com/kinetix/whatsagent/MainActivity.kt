@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
         val firebase = FirebaseStore()
         setContent {
             var project by remember { mutableStateOf(prefs.getString("project", DEFAULT_URL) ?: DEFAULT_URL) }
-            var anon by remember { mutableStateOf(prefs.getString("anon", "sb_publishable_MMT5y9pm4vjIPbGhGJA89w_XctfT-a9") ?: "sb_publishable_MMT5y9pm4vjIPbGhGJA89w_XctfT-a9") }
+            var anon by remember { mutableStateOf("sb_publishable_MMT5y9pm4vjIPbGhGJA89w_XctfT-a9") }
             var email by remember { mutableStateOf("") }
             var password by remember { mutableStateOf("") }
             var channelLabel by remember { mutableStateOf("") }
