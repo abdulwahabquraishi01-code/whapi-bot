@@ -26,6 +26,7 @@ private val Mint = Color(0xFF6EE7B7)
 private val Navy = Color(0xFF0B1020)
 private val CardColor = Color(0xFF17233B)
 private data class Channel(val id: String, val label: String, val status: String)
+private data class Agent(val id: String, val name: String, val instructions: String, val status: String)
 
 private class WhatsAgentApi(private val base: String, private val anon: String) {
     private suspend fun request(path: String, method: String, token: String? = null, body: JSONObject? = null): JSONObject =
@@ -34,7 +35,7 @@ private class WhatsAgentApi(private val base: String, private val anon: String) 
             try {
                 c.requestMethod = method
                 c.connectTimeout = 15000
-                c.readTimeout = 15000
+                c.readTimeout = 20000
                 c.setRequestProperty("apikey", anon)
                 c.setRequestProperty("Content-Type", "application/json")
                 if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
@@ -47,23 +48,41 @@ private class WhatsAgentApi(private val base: String, private val anon: String) 
                 json
             } finally { c.disconnect() }
         }
+
     suspend fun login(email: String, password: String): String =
         request("/auth/v1/token?grant_type=password", "POST", body = JSONObject().put("email", email).put("password", password)).getString("access_token")
     suspend fun signup(email: String, password: String) {
         request("/auth/v1/signup", "POST", body = JSONObject().put("email", email).put("password", password))
     }
-    suspend fun list(token: String): List<Channel> {
+    suspend fun listChannels(token: String): List<Channel> {
         val a = request("/functions/v1/whatsagent-api/v1/connections", "GET", token).optJSONArray("connections")
         return (0 until (a?.length() ?: 0)).map { i ->
             val x = a!!.getJSONObject(i)
             Channel(x.optString("id"), x.optString("label", "Channel"), x.optString("status", "pending"))
         }
     }
-    suspend fun create(token: String, label: String) {
+    suspend fun createChannel(token: String, label: String) {
         request("/functions/v1/whatsagent-api/v1/connections", "POST", token, JSONObject().put("label", label))
     }
     suspend fun disconnect(token: String, id: String) {
         request("/functions/v1/whatsagent-api/v1/connections/$id", "DELETE", token)
+    }
+    suspend fun listAgents(token: String): List<Agent> {
+        val a = request("/functions/v1/whatsagent-api/v1/agents", "GET", token).optJSONArray("agents")
+        return (0 until (a?.length() ?: 0)).map { i ->
+            val x = a!!.getJSONObject(i)
+            Agent(x.optString("id"), x.optString("name"), x.optString("instructions"), x.optString("status", "draft"))
+        }
+    }
+    suspend fun createAgent(token: String, name: String, instructions: String) {
+        request("/functions/v1/whatsagent-api/v1/agents", "POST", token,
+            JSONObject().put("name", name).put("instructions", instructions).put("settings", JSONObject()))
+    }
+    suspend fun updateAgent(token: String, id: String, status: String) {
+        request("/functions/v1/whatsagent-api/v1/agents/$id", "PATCH", token, JSONObject().put("status", status))
+    }
+    suspend fun deleteAgent(token: String, id: String) {
+        request("/functions/v1/whatsagent-api/v1/agents/$id", "DELETE", token)
     }
 }
 
@@ -81,10 +100,7 @@ private class FirebaseStore {
     suspend fun sync(uid: String, channels: List<Channel>) = withContext(Dispatchers.IO) {
         val col = db.collection("users").document(uid).collection("channels")
         channels.forEach { x ->
-            Tasks.await(col.document(x.id).set(mapOf(
-                "id" to x.id, "label" to x.label, "status" to x.status,
-                "updatedAt" to System.currentTimeMillis()
-            )))
+            Tasks.await(col.document(x.id).set(mapOf("id" to x.id, "label" to x.label, "status" to x.status, "updatedAt" to System.currentTimeMillis())))
         }
     }
     fun signOut() = auth.signOut()
@@ -100,11 +116,15 @@ class MainActivity : ComponentActivity() {
             var anon by remember { mutableStateOf(prefs.getString("anon", "") ?: "") }
             var email by remember { mutableStateOf("") }
             var password by remember { mutableStateOf("") }
-            var label by remember { mutableStateOf("") }
+            var channelLabel by remember { mutableStateOf("") }
+            var agentName by remember { mutableStateOf("") }
+            var agentInstructions by remember { mutableStateOf("") }
             var accessToken by remember { mutableStateOf<String?>(null) }
             var firebaseUid by remember { mutableStateOf<String?>(null) }
             var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
-            var status by remember { mutableStateOf("Firebase Auth + Firestore and Supabase Functions are configured.") }
+            var agents by remember { mutableStateOf<List<Agent>>(emptyList()) }
+            var section by remember { mutableStateOf("agents") }
+            var status by remember { mutableStateOf("Kinetix WhatsAgent is ready. Sign in to manage your workspace.") }
             var busy by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
             val api = remember(project, anon) { if (anon.isBlank()) null else WhatsAgentApi(project, anon) }
@@ -114,10 +134,10 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.fillMaxSize().padding(18.dp)) {
                         Text("KINETIX", color = Color.White, style = MaterialTheme.typography.headlineSmall)
                         Text("WHATSAGENT", color = Mint, style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(14.dp))
                         Card(colors = CardDefaults.cardColors(containerColor = CardColor)) {
                             Column(Modifier.padding(16.dp)) {
-                                Text(if (accessToken == null) "Account access" else "Channel manager", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                                Text(if (accessToken == null) "Account access" else "Workspace", color = Color.White, style = MaterialTheme.typography.titleLarge)
                                 Spacer(Modifier.height(10.dp))
                                 if (accessToken == null) {
                                     OutlinedTextField(project, { project = it }, label = { Text("Supabase URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -133,10 +153,11 @@ class MainActivity : ComponentActivity() {
                                                     val client = api ?: throw Exception("Enter the Supabase public anon key.")
                                                     val uid = firebase.signIn(email.trim(), password)
                                                     val token = client.login(email.trim(), password)
-                                                    val items = client.list(token)
-                                                    firebase.sync(uid, items)
-                                                    firebaseUid = uid; accessToken = token; channels = items
-                                                    status = "Signed in. Channel records synced to Firebase Firestore."
+                                                    val ch = client.listChannels(token)
+                                                    val ag = client.listAgents(token)
+                                                    firebase.sync(uid, ch)
+                                                    firebaseUid = uid; accessToken = token; channels = ch; agents = ag
+                                                    status = "Signed in. Agents and channels loaded from Supabase."
                                                 } catch (e: Exception) { status = e.message ?: "Sign-in failed." }
                                                 busy = false
                                             }
@@ -149,81 +170,136 @@ class MainActivity : ComponentActivity() {
                                                     val client = api ?: throw Exception("Enter the Supabase public anon key.")
                                                     firebase.signUp(email.trim(), password)
                                                     client.signup(email.trim(), password)
-                                                    status = "Created in Firebase and Supabase. Verify email if confirmation is enabled."
+                                                    status = "Account created. Verify your email if confirmation is enabled."
                                                 } catch (e: Exception) { status = e.message ?: "Sign-up failed." }
                                                 busy = false
                                             }
                                         }) { Text("Sign up") }
                                     }
-                                    Text("Enable Email/Password in Firebase Authentication and Supabase Auth. Only use the public anon key; never put a service-role key in the app.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                    Text("Use only the public anon key. Never place a service-role key in the app.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 } else {
-                                    OutlinedTextField(label, { label = it }, label = { Text("New channel label") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                     Row {
-                                        Button(enabled = !busy, onClick = {
+                                        TextButton(onClick = { section = "agents" }) { Text("AI AGENTS", color = if (section == "agents") Mint else Color.LightGray) }
+                                        TextButton(onClick = { section = "channels" }) { Text("CHANNELS", color = if (section == "channels") Mint else Color.LightGray) }
+                                        Spacer(Modifier.weight(1f))
+                                        TextButton(onClick = {
+                                            accessToken = null; firebaseUid = null; channels = emptyList(); agents = emptyList()
+                                            firebase.signOut(); status = "Signed out."
+                                        }) { Text("Sign out") }
+                                    }
+                                    if (section == "agents") {
+                                        OutlinedTextField(agentName, { agentName = it }, label = { Text("Agent name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        OutlinedTextField(agentInstructions, { agentInstructions = it }, label = { Text("Agent instructions / role") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                                        Button(enabled = !busy && agentName.isNotBlank(), onClick = {
+                                            busy = true
+                                            scope.launch {
+                                                try {
+                                                    val client = api ?: throw Exception("Supabase settings missing.")
+                                                    client.createAgent(accessToken ?: throw Exception("Sign in again."), agentName.trim(), agentInstructions.trim())
+                                                    agentName = ""; agentInstructions = ""
+                                                    agents = client.listAgents(accessToken!!)
+                                                    status = "Agent created and saved in your Supabase workspace."
+                                                } catch (e: Exception) { status = e.message ?: "Agent creation failed." }
+                                                busy = false
+                                            }
+                                        }) { Text(if (busy) "Please wait..." else "Create agent") }
+                                    } else {
+                                        OutlinedTextField(channelLabel, { channelLabel = it }, label = { Text("New channel label") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        Button(enabled = !busy && channelLabel.isNotBlank(), onClick = {
                                             busy = true
                                             scope.launch {
                                                 try {
                                                     val client = api ?: throw Exception("Supabase settings missing.")
                                                     val token = accessToken ?: throw Exception("Sign in again.")
-                                                    val uid = firebaseUid ?: throw Exception("Firebase session missing.")
-                                                    if (label.isBlank()) throw Exception("Enter a channel label.")
-                                                    client.create(token, label.trim())
-                                                    label = ""
-                                                    channels = client.list(token)
-                                                    firebase.sync(uid, channels)
-                                                    status = "Created by Supabase Function and saved in Firestore."
-                                                } catch (e: Exception) { status = e.message ?: "Create failed." }
+                                                    client.createChannel(token, channelLabel.trim())
+                                                    channelLabel = ""; channels = client.listChannels(token)
+                                                    firebaseUid?.let { firebase.sync(it, channels) }
+                                                    status = "Channel record created. WhatsApp transport is not yet connected."
+                                                } catch (e: Exception) { status = e.message ?: "Channel creation failed." }
                                                 busy = false
                                             }
                                         }) { Text("Add channel") }
-                                        Spacer(Modifier.width(8.dp))
+                                    }
+                                    Row {
                                         OutlinedButton(enabled = !busy, onClick = {
                                             busy = true
                                             scope.launch {
                                                 try {
                                                     val client = api ?: throw Exception("Supabase settings missing.")
                                                     val token = accessToken ?: throw Exception("Sign in again.")
-                                                    channels = client.list(token)
+                                                    channels = client.listChannels(token); agents = client.listAgents(token)
                                                     firebaseUid?.let { firebase.sync(it, channels) }
-                                                    status = "Refreshed and synced to Firestore."
+                                                    status = "Workspace refreshed."
                                                 } catch (e: Exception) { status = e.message ?: "Refresh failed." }
                                                 busy = false
                                             }
                                         }) { Text("Refresh") }
-                                        Spacer(Modifier.width(8.dp))
-                                        TextButton(onClick = { accessToken = null; firebaseUid = null; channels = emptyList(); firebase.signOut(); status = "Signed out." }) { Text("Sign out") }
                                     }
                                 }
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                         Text(status, color = Mint, style = MaterialTheme.typography.bodySmall)
                         if (accessToken != null) {
-                            Spacer(Modifier.height(12.dp))
-                            Text("YOUR CHANNELS", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                            LazyColumn {
-                                items(channels, key = { it.id }) { channel ->
-                                    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = CardColor)) {
-                                        Column(Modifier.padding(14.dp)) {
-                                            Text(channel.label, color = Color.White, style = MaterialTheme.typography.titleMedium)
-                                            Text("Status: " + channel.status, color = Color.LightGray)
-                                            Text("WhatsApp linking is not active yet: supported QR/pairing transport is not configured.", color = Color(0xFFFBBF24), style = MaterialTheme.typography.bodySmall)
-                                            if (channel.status != "disconnected") {
-                                                TextButton(enabled = !busy, onClick = {
-                                                    busy = true
-                                                    scope.launch {
-                                                        try {
+                            Spacer(Modifier.height(8.dp))
+                            if (section == "agents") {
+                                Text("YOUR AI AGENTS", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                LazyColumn {
+                                    items(agents, key = { it.id }) { agent ->
+                                        Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = CardColor)) {
+                                            Column(Modifier.padding(14.dp)) {
+                                                Text(agent.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                                Text("Status: ${agent.status}", color = Mint)
+                                                if (agent.instructions.isNotBlank()) Text(agent.instructions, color = Color.LightGray, maxLines = 4)
+                                                Row {
+                                                    if (agent.status != "active") TextButton(enabled = !busy, onClick = {
+                                                        busy = true
+                                                        scope.launch { try {
                                                             val client = api ?: throw Exception("Supabase settings missing.")
-                                                            val token = accessToken ?: throw Exception("Sign in again.")
-                                                            val uid = firebaseUid ?: throw Exception("Firebase session missing.")
-                                                            client.disconnect(token, channel.id)
-                                                            channels = client.list(token)
-                                                            firebase.sync(uid, channels)
-                                                            status = "Disconnected record and synced Firestore."
-                                                        } catch (e: Exception) { status = e.message ?: "Disconnect failed." }
-                                                        busy = false
-                                                    }
-                                                }) { Text("Disconnect record") }
+                                                            client.updateAgent(accessToken ?: throw Exception("Sign in again."), agent.id, "active")
+                                                            agents = client.listAgents(accessToken!!); status = "Agent activated."
+                                                        } catch (e: Exception) { status = e.message ?: "Could not activate agent." }; busy = false }
+                                                    }) { Text("Activate") }
+                                                    if (agent.status == "active") TextButton(enabled = !busy, onClick = {
+                                                        busy = true
+                                                        scope.launch { try {
+                                                            val client = api ?: throw Exception("Supabase settings missing.")
+                                                            client.updateAgent(accessToken ?: throw Exception("Sign in again."), agent.id, "paused")
+                                                            agents = client.listAgents(accessToken!!); status = "Agent paused."
+                                                        } catch (e: Exception) { status = e.message ?: "Could not pause agent." }; busy = false }
+                                                    }) { Text("Pause") }
+                                                    TextButton(enabled = !busy, onClick = {
+                                                        busy = true
+                                                        scope.launch { try {
+                                                            val client = api ?: throw Exception("Supabase settings missing.")
+                                                            client.deleteAgent(accessToken ?: throw Exception("Sign in again."), agent.id)
+                                                            agents = client.listAgents(accessToken!!); status = "Agent deleted."
+                                                        } catch (e: Exception) { status = e.message ?: "Could not delete agent." }; busy = false }
+                                                    }) { Text("Delete") }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (agents.isEmpty()) Text("No agents yet. Create your first agent above.", color = Color.LightGray)
+                            } else {
+                                Text("YOUR CHANNELS", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                LazyColumn {
+                                    items(channels, key = { it.id }) { channel ->
+                                        Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = CardColor)) {
+                                            Column(Modifier.padding(14.dp)) {
+                                                Text(channel.label, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                                Text("Status: ${channel.status}", color = Color.LightGray)
+                                                Text("WhatsApp connection provider is not configured yet.", color = Color(0xFFFBBF24), style = MaterialTheme.typography.bodySmall)
+                                                if (channel.status != "disconnected") TextButton(enabled = !busy, onClick = {
+                                                    busy = true
+                                                    scope.launch { try {
+                                                        val client = api ?: throw Exception("Supabase settings missing.")
+                                                        client.disconnect(accessToken ?: throw Exception("Sign in again."), channel.id)
+                                                        channels = client.listChannels(accessToken!!); firebaseUid?.let { firebase.sync(it, channels) }
+                                                        status = "Channel disconnected."
+                                                    } catch (e: Exception) { status = e.message ?: "Disconnect failed." }; busy = false }
+                                                }) { Text("Disconnect") }
                                             }
                                         }
                                     }
