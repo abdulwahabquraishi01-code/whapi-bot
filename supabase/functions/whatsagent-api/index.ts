@@ -274,7 +274,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const connectionMatch = path.match(/^\\/v1\\/connections\\/([0-9a-f-]{36})$/i);
+    const connectionMatch = path.match(/^\/v1\/connections\/([0-9a-f-]{36})$/i);
     if (connectionMatch && req.method === "DELETE") {
       if (access.authType !== "supabase_user") {
         return json(403, { error: "Sign in to disconnect a channel" });
