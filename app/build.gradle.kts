@@ -2,12 +2,11 @@ plugins {
  id("com.android.application")
  id("org.jetbrains.kotlin.android")
  id("org.jetbrains.kotlin.plugin.compose")
- id("com.google.gms.google-services")
 }
 android {
  namespace = "com.kinetix.whatsagent"
  compileSdk = 35
- defaultConfig { applicationId = "com.kinetixagent.android"; minSdk = 26; targetSdk = 35; versionCode = 2; versionName = "1.1.0" }
+ defaultConfig { applicationId = "com.kinetixagent.android"; minSdk = 26; targetSdk = 35; versionCode = 3; versionName = "1.2.0" }
  compileOptions {
   sourceCompatibility = JavaVersion.VERSION_17
   targetCompatibility = JavaVersion.VERSION_17
@@ -21,7 +20,4 @@ dependencies {
  implementation("androidx.compose.material3:material3")
  implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
- implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
- implementation("com.google.firebase:firebase-auth")
- implementation("com.google.firebase:firebase-firestore")
 }
