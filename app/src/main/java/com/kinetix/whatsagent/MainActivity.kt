@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -135,7 +136,7 @@ class MainActivity : ComponentActivity() {
         val firebase = FirebaseStore()
         setContent {
             var project by remember { mutableStateOf(prefs.getString("project", DEFAULT_URL) ?: DEFAULT_URL) }
-            var anon by remember { mutableStateOf(prefs.getString("anon", "") ?: "") }
+            var anon by remember { mutableStateOf(prefs.getString("anon", "sb_publishable_MMT5y9pm4vjIPbGhGJA89w_XctfT-a9") ?: "sb_publishable_MMT5y9pm4vjIPbGhGJA89w_XctfT-a9") }
             var email by remember { mutableStateOf("") }
             var password by remember { mutableStateOf("") }
             var channelLabel by remember { mutableStateOf("") }
@@ -168,7 +169,7 @@ class MainActivity : ComponentActivity() {
                                     OutlinedTextField(project, { project = it }, label = { Text("Supabase URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                     OutlinedTextField(anon, { anon = it }, label = { Text("Supabase public anon key") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                     OutlinedTextField(email, { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                    OutlinedTextField(password, { password = it }, label = { Text("Password") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    OutlinedTextField(password, { password = it }, label = { Text("Password") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
                                     Row {
                                         Button(enabled = !busy, onClick = {
                                             busy = true
@@ -176,12 +177,10 @@ class MainActivity : ComponentActivity() {
                                             scope.launch {
                                                 try {
                                                     val client = api ?: throw Exception("Enter the Supabase public anon key.")
-                                                    val uid = firebase.signIn(email.trim(), password)
                                                     val token = client.login(email.trim(), password)
                                                     val ch = client.listChannels(token)
                                                     val ag = client.listAgents(token)
-                                                    firebase.sync(uid, ch)
-                                                    firebaseUid = uid; accessToken = token; channels = ch; agents = ag
+                                                    accessToken = token; channels = ch; agents = ag
                                                     status = "Signed in. Agents and channels loaded from Supabase."
                                                 } catch (e: Exception) { status = e.message ?: "Sign-in failed." }
                                                 busy = false
@@ -193,7 +192,6 @@ class MainActivity : ComponentActivity() {
                                             scope.launch {
                                                 try {
                                                     val client = api ?: throw Exception("Enter the Supabase public anon key.")
-                                                    firebase.signUp(email.trim(), password)
                                                     client.signup(email.trim(), password)
                                                     status = "Account created. Verify your email if confirmation is enabled."
                                                 } catch (e: Exception) { status = e.message ?: "Sign-up failed." }
