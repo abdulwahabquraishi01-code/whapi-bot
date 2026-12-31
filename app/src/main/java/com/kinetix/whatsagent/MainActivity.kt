@@ -119,6 +119,9 @@ class MainActivity : ComponentActivity() {
             var channelLabel by remember { mutableStateOf("") }
             var agentName by remember { mutableStateOf("") }
             var agentInstructions by remember { mutableStateOf("") }
+            var chatAgentId by remember { mutableStateOf<String?>(null) }
+            var chatMessage by remember { mutableStateOf("") }
+            var chatReply by remember { mutableStateOf("") }
             var accessToken by remember { mutableStateOf<String?>(null) }
             var firebaseUid by remember { mutableStateOf<String?>(null) }
             var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
@@ -252,6 +255,10 @@ class MainActivity : ComponentActivity() {
                                                 Text("Status: ${agent.status}", color = Mint)
                                                 if (agent.instructions.isNotBlank()) Text(agent.instructions, color = Color.LightGray, maxLines = 4)
                                                 Row {
+                                                    TextButton(enabled = !busy, onClick = {
+                                                        chatAgentId = agent.id
+                                                        chatReply = ""
+                                                    }) { Text("Chat") }
                                                     if (agent.status != "active") TextButton(enabled = !busy, onClick = {
                                                         busy = true
                                                         scope.launch { try {
@@ -276,6 +283,37 @@ class MainActivity : ComponentActivity() {
                                                             agents = client.listAgents(accessToken!!); status = "Agent deleted."
                                                         } catch (e: Exception) { status = e.message ?: "Could not delete agent." }; busy = false }
                                                     }) { Text("Delete") }
+                                                }
+                                                if (chatAgentId == agent.id) {
+                                                    Spacer(Modifier.height(8.dp))
+                                                    OutlinedTextField(
+                                                        value = chatMessage,
+                                                        onValueChange = { chatMessage = it },
+                                                        label = { Text("Message ${agent.name}") },
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        minLines = 2
+                                                    )
+                                                    Button(enabled = !busy && chatMessage.isNotBlank() && agent.status == "active", onClick = {
+                                                        val prompt = chatMessage.trim()
+                                                        busy = true
+                                                        scope.launch {
+                                                            try {
+                                                                val client = api ?: throw Exception("Supabase settings missing.")
+                                                                val token = accessToken ?: throw Exception("Sign in again.")
+                                                                chatReply = client.chatWithAgent(token, agent.id, prompt)
+                                                                chatMessage = ""
+                                                                status = "AI reply received from ${agent.name}."
+                                                            } catch (e: Exception) {
+                                                                status = e.message ?: "AI chat failed."
+                                                            }
+                                                            busy = false
+                                                        }
+                                                    }) { Text(if (busy) "Thinking..." else "Send") }
+                                                    if (agent.status != "active") Text("Activate this agent to chat.", color = Color(0xFFFBBF24))
+                                                    if (chatReply.isNotBlank()) {
+                                                        Text("AGENT REPLY", color = Mint, style = MaterialTheme.typography.labelLarge)
+                                                        Text(chatReply, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                                                    }
                                                 }
                                             }
                                         }
