@@ -97,11 +97,12 @@ Deno.serve(async (req: Request) => {
     return json(200, {
       ok: true,
       service: "Kinetix WhatsAgent API",
-      version: "0.3.0",
+      version: "0.4.0",
       runtime: "supabase-edge-functions",
       database: "connected",
       agentCrud: true,
       apiKeyManagement: true,
+      connectionCrud: true,
       whatsappTransport: "not-configured",
       realQrAvailable: false,
       realPairingCodeAvailable: false
