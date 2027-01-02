@@ -79,6 +79,10 @@ private class WhatsAgentApi(private val base: String, private val anon: String) 
             Channel(x.optString("id"), x.optString("label", "Channel"), x.optString("status", "pending"))
         }
     }
+    suspend fun createDevicePairing(token: String, deviceName: String): JSONObject =
+        request("/functions/v1/whatsagent-api/v1/device-pairings", "POST", token, JSONObject().put("deviceName", deviceName))
+    suspend fun getDevicePairing(token: String, id: String): JSONObject =
+        request("/functions/v1/whatsagent-api/v1/device-pairings/$id", "GET", token)
     suspend fun createChannel(token: String, label: String) {
         request("/functions/v1/whatsagent-api/v1/connections", "POST", token, JSONObject().put("label", label))
     }
@@ -117,6 +121,10 @@ class MainActivity : ComponentActivity() {
             var email by remember { mutableStateOf("") }
             var password by remember { mutableStateOf("") }
             var channelLabel by remember { mutableStateOf("") }
+            var pairingCode by remember { mutableStateOf("") }
+            var pairingId by remember { mutableStateOf("") }
+            var pairingPayload by remember { mutableStateOf("") }
+            var pairingStatus by remember { mutableStateOf("") }
             var agentName by remember { mutableStateOf(COMPANY_NAME) }
             var agentInstructions by remember { mutableStateOf(COMPANY_AGENT_INSTRUCTIONS) }
             var chatAgentId by remember { mutableStateOf<String?>(null) }
@@ -366,6 +374,39 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }) { Text("Open WhatsApp Web") }
                                 Text("On your phone: WhatsApp → Linked Devices → Link a Device → scan the QR shown in your browser. This does not automatically connect the browser session to Kinetix WhatsAgent.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+
+                                Button(enabled = !busy, onClick = {
+                                    busy = true
+                                    scope.launch {
+                                        try {
+                                            val result = api.createDevicePairing(accessToken ?: throw Exception("Sign in again."), android.os.Build.MODEL ?: "Android device")
+                                            val pairing = result.getJSONObject("pairing")
+                                            pairingId = pairing.getString("id")
+                                            pairingCode = result.getString("pairingCode")
+                                            pairingPayload = result.getString("qrPayload")
+                                            pairingStatus = "Pending — expires in 5 minutes"
+                                            status = "Kinetix device pairing code generated."
+                                        } catch (e: Exception) { status = e.message ?: "Pairing failed." }
+                                        busy = false
+                                    }
+                                }) { Text("Generate Kinetix Device Pairing") }
+                                if (pairingCode.isNotBlank()) {
+                                    Text("PAIRING CODE: $pairingCode", color = Mint, style = MaterialTheme.typography.titleLarge)
+                                    Text("QR payload: $pairingPayload", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                    Text(pairingStatus, color = Color.LightGray)
+                                    OutlinedButton(enabled = !busy, onClick = {
+                                        busy = true
+                                        scope.launch {
+                                            try {
+                                                val result = api.getDevicePairing(accessToken ?: throw Exception("Sign in again."), pairingId)
+                                                pairingStatus = "Status: " + result.getJSONObject("pairing").optString("status")
+                                                status = "Pairing status refreshed."
+                                            } catch (e: Exception) { status = e.message ?: "Status check failed." }
+                                            busy = false
+                                        }
+                                    }) { Text("Check pairing status") }
+                                    Text("This Kinetix code is not a WhatsApp login code.", color = Color(0xFFFBBF24), style = MaterialTheme.typography.bodySmall)
+                                }
                                 Spacer(Modifier.height(8.dp))
                                 LazyColumn {
                                     items(channels, key = { it.id }) { channel ->
