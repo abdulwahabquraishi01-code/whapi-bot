@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             var email by remember { mutableStateOf("") }
+            var darkMode by remember { mutableStateOf(true) }
             var password by remember { mutableStateOf("") }
             var channelPhone by remember { mutableStateOf("") }
             var selectedChannelAgentId by remember { mutableStateOf("") }
@@ -191,15 +192,31 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             val api = remember { WhatsAgentApi(DEFAULT_URL, SUPABASE_PUBLIC_KEY) }
 
-            MaterialTheme(colorScheme = darkColorScheme(primary = Mint, background = Navy, surface = CardColor)) {
-                Surface(Modifier.fillMaxSize(), color = Navy) {
+            val accent = if (darkMode) Color(0xFF6EE7B7) else Color(0xFF087F5B)
+            val pageBackground = if (darkMode) Color(0xFF0B1020) else Color(0xFFF4F7FB)
+            val cardBackground = if (darkMode) Color(0xFF17233B) else Color.White
+            val primaryText = if (darkMode) Color.White else Color(0xFF172033)
+            val secondaryText = if (darkMode) Color(0xFFCBD5E1) else Color(0xFF526174)
+            val warningColor = if (darkMode) warningColor else Color(0xFF9A6700)
+            val scheme = if (darkMode) darkColorScheme(primary = accent, background = pageBackground, surface = cardBackground, onSurface = primaryText)
+                         else lightColorScheme(primary = accent, background = pageBackground, surface = cardBackground, onSurface = primaryText)
+            MaterialTheme(colorScheme = scheme) {
+                Surface(Modifier.fillMaxSize(), color = pageBackground) {
                     Column(Modifier.fillMaxSize().padding(18.dp)) {
-                        Text("KINETIX", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                        Text("WHATSAGENT", color = Mint, style = MaterialTheme.typography.titleMedium)
+                        Text("KINETIX", color = primaryText, style = MaterialTheme.typography.headlineSmall)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text("WHATSAGENT", color = accent, style = MaterialTheme.typography.titleMedium)
+                                Text("AI workspace by Kinetix Digital", color = secondaryText, style = MaterialTheme.typography.bodySmall)
+                            }
+                            OutlinedButton(onClick = { darkMode = !darkMode }) {
+                                Text(if (darkMode) "☀ Light mode" else "☾ Dark mode")
+                            }
+                        }
                         Spacer(Modifier.height(14.dp))
                         Card(colors = CardDefaults.cardColors(containerColor = CardColor)) {
                             Column(Modifier.padding(16.dp)) {
-                                Text(if (accessToken == null) "Account access" else "Workspace", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                                Text(if (accessToken == null) "Account access" else "Workspace", color = primaryText, style = MaterialTheme.typography.titleLarge)
                                 Spacer(Modifier.height(10.dp))
                                 if (accessToken == null) {
                                     OutlinedTextField(email, { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -248,7 +265,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }) { Text("Sign up") }
                                     }
-                                    Text("Sign in with your Kinetix email and password. New accounts may require email verification.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                    Text("Sign in with your Kinetix email and password. New accounts may require email verification.", color = secondaryText, style = MaterialTheme.typography.bodySmall)
                                 } else {
                                     Row {
                                         TextButton(onClick = { section = "company" }) { Text("COMPANY", color = if (section == "company") Mint else Color.LightGray) }
@@ -263,16 +280,16 @@ class MainActivity : ComponentActivity() {
                                     if (section == "company") {
                                         Card(colors = CardDefaults.cardColors(containerColor = Navy)) {
                                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                                Text(COMPANY_NAME, color = Mint, style = MaterialTheme.typography.titleLarge)
+                                                Text(COMPANY_NAME, color = accent, style = MaterialTheme.typography.titleLarge)
                                                 Spacer(Modifier.height(6.dp))
-                                                Text("Web Development • App Development • Digital Services", color = Color.White)
+                                                Text("Web Development • App Development • Digital Services", color = primaryText)
                                                 Spacer(Modifier.height(10.dp))
-                                                Text("ABOUT", color = Mint, style = MaterialTheme.typography.labelLarge)
-                                                Text("Kinetix Digital PVT LTD provides web development, Android and mobile app development, software solutions, and digital services.", color = Color.White)
+                                                Text("ABOUT", color = accent, style = MaterialTheme.typography.labelLarge)
+                                                Text("Kinetix Digital PVT LTD provides web development, Android and mobile app development, software solutions, and digital services.", color = primaryText)
                                                 Spacer(Modifier.height(10.dp))
-                                                Text("Founder: Abdul Wahab", color = Color.LightGray)
-                                                Text("Official website:", color = Color.LightGray)
-                                                Text(COMPANY_WEBSITE, color = Mint)
+                                                Text("Founder: Abdul Wahab", color = secondaryText)
+                                                Text("Official website:", color = secondaryText)
+                                                Text(COMPANY_WEBSITE, color = accent)
                                                 Spacer(Modifier.height(12.dp))
                                                 val companyAgent = agents.firstOrNull { it.name.equals(COMPANY_NAME, ignoreCase = true) }
                                                 Button(enabled = !busy, onClick = {
@@ -299,7 +316,7 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                     }
                                                 }) { Text(if (companyAgent == null) "Create Company AI Agent" else "Open Company AI Agent") }
-                                                Text("The company agent answers using the company profile above. Unconfirmed details such as prices and contact information are not invented.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                                Text("The company agent answers using the company profile above. Unconfirmed details such as prices and contact information are not invented.", color = secondaryText, style = MaterialTheme.typography.bodySmall)
                                             }
                                         }
                                     } else if (section == "agents") {
@@ -319,8 +336,8 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }) { Text(if (busy) "Please wait..." else "Create agent") }
                                     } else {
-                                        Text("CONNECT A PHONE NUMBER TO AN AI AGENT", color = Mint, style = MaterialTheme.typography.titleMedium)
-                                        Text("Enter your WhatsApp Business number in international format, for example +923001234567.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                        Text("CONNECT A PHONE NUMBER TO AN AI AGENT", color = accent, style = MaterialTheme.typography.titleMedium)
+                                        Text("Enter your WhatsApp Business number in international format, for example +923001234567.", color = secondaryText, style = MaterialTheme.typography.bodySmall)
                                         OutlinedTextField(channelPhone, { channelPhone = it }, label = { Text("Phone number (+country code)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                         Box {
                                             OutlinedButton(onClick = { agentMenuExpanded = true }, enabled = agents.any { it.status == "active" }) {
@@ -335,7 +352,7 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                         }
-                                        if (agents.none { it.status == "active" }) Text("Create and activate an AI Agent first.", color = Color(0xFFFBBF24), style = MaterialTheme.typography.bodySmall)
+                                        if (agents.none { it.status == "active" }) Text("Create and activate an AI Agent first.", color = warningColor, style = MaterialTheme.typography.bodySmall)
                                         Button(enabled = !busy && channelPhone.matches(Regex("^\\+[1-9][0-9]{7,14}$")) && agents.any { it.id == selectedChannelAgentId && it.status == "active" }, onClick = {
                                             busy = true
                                             scope.launch {
@@ -368,18 +385,18 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Spacer(Modifier.height(10.dp))
-                        Text(status, color = Mint, style = MaterialTheme.typography.bodySmall)
+                        Text(status, color = accent, style = MaterialTheme.typography.bodySmall)
                         if (accessToken != null) {
                             Spacer(Modifier.height(8.dp))
                             if (section == "agents") {
-                                Text("YOUR AI AGENTS", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                Text("YOUR AI AGENTS", color = primaryText, style = MaterialTheme.typography.titleMedium)
                                 LazyColumn {
                                     items(agents, key = { it.id }) { agent ->
                                         Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = CardColor)) {
                                             Column(Modifier.padding(14.dp)) {
-                                                Text(agent.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
-                                                Text("Status: ${agent.status}", color = Mint)
-                                                if (agent.instructions.isNotBlank()) Text(agent.instructions, color = Color.LightGray, maxLines = 4)
+                                                Text(agent.name, color = primaryText, style = MaterialTheme.typography.titleMedium)
+                                                Text("Status: ${agent.status}", color = accent)
+                                                if (agent.instructions.isNotBlank()) Text(agent.instructions, color = secondaryText, maxLines = 4)
                                                 Row {
                                                     TextButton(enabled = !busy, onClick = {
                                                         chatAgentId = agent.id
@@ -435,19 +452,19 @@ class MainActivity : ComponentActivity() {
                                                             busy = false
                                                         }
                                                     }) { Text(if (busy) "Thinking..." else "Send") }
-                                                    if (agent.status != "active") Text("Activate this agent to chat.", color = Color(0xFFFBBF24))
+                                                    if (agent.status != "active") Text("Activate this agent to chat.", color = warningColor)
                                                     if (chatReply.isNotBlank()) {
-                                                        Text("AGENT REPLY", color = Mint, style = MaterialTheme.typography.labelLarge)
-                                                        Text(chatReply, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                                                        Text("AGENT REPLY", color = accent, style = MaterialTheme.typography.labelLarge)
+                                                        Text(chatReply, color = primaryText, style = MaterialTheme.typography.bodyMedium)
                                                     }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                                if (agents.isEmpty()) Text("No agents yet. Create your first agent above.", color = Color.LightGray)
+                                if (agents.isEmpty()) Text("No agents yet. Create your first agent above.", color = secondaryText)
                             } else {
-                                Text("YOUR CHANNELS", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                Text("CONNECTED NUMBERS", color = primaryText, style = MaterialTheme.typography.titleMedium)
                                 Spacer(Modifier.height(8.dp))
                                 Button(onClick = {
                                     try {
@@ -457,7 +474,7 @@ class MainActivity : ComponentActivity() {
                                         status = "Could not open WhatsApp Web: " + (e.message ?: "Unknown error")
                                     }
                                 }) { Text("Open WhatsApp Web") }
-                                Text("On your phone: WhatsApp → Linked Devices → Link a Device → scan the QR shown in your browser. This does not automatically connect the browser session to Kinetix WhatsAgent.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Text("On your phone: WhatsApp → Linked Devices → Link a Device → scan the QR shown in your browser. This does not automatically connect the browser session to Kinetix WhatsAgent.", color = secondaryText, style = MaterialTheme.typography.bodySmall)
 
                                 Button(enabled = !busy, onClick = {
                                     busy = true
@@ -475,10 +492,10 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }) { Text("Generate Kinetix Device Pairing") }
                                 if (pairingCode.isNotBlank()) {
-                                    Text("PAIRING CODE: $pairingCode", color = Mint, style = MaterialTheme.typography.titleLarge)
+                                    Text("PAIRING CODE: $pairingCode", color = accent, style = MaterialTheme.typography.titleLarge)
                                     Image(bitmap = remember(pairingPayload) { makeQrBitmap(pairingPayload).asImageBitmap() }, contentDescription = "Kinetix device pairing QR", modifier = Modifier.size(220.dp))
-                                    Text("Scan this Kinetix QR from another Kinetix WhatsAgent device, or enter the code below.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                                    Text(pairingStatus, color = Color.LightGray)
+                                    Text("Scan this Kinetix QR from another Kinetix WhatsAgent device, or enter the code below.", color = secondaryText, style = MaterialTheme.typography.bodySmall)
+                                    Text(pairingStatus, color = secondaryText)
                                     Row {
                                         OutlinedButton(enabled = !busy, onClick = {
                                             busy = true
@@ -503,9 +520,9 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }) { Text("Reject") }
                                     }
-                                    Text("Kinetix app-device pairing only; this does not log in to WhatsApp.", color = Color(0xFFFBBF24), style = MaterialTheme.typography.bodySmall)
+                                    Text("Kinetix app-device pairing only; this does not log in to WhatsApp.", color = warningColor, style = MaterialTheme.typography.bodySmall)
                                 }
-                                Text("Approve a pairing request on this signed-in device", color = Color.White, style = MaterialTheme.typography.titleSmall)
+                                Text("Approve a pairing request on this signed-in device", color = primaryText, style = MaterialTheme.typography.titleSmall)
                                 OutlinedTextField(approvePairingId, { approvePairingId = it }, label = { Text("Pairing request ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 OutlinedTextField(approvePairingCode, { approvePairingCode = it.filter(Char::isDigit).take(8) }, label = { Text("8-digit pairing code") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 Button(enabled = !busy && approvePairingId.isNotBlank() && approvePairingCode.length == 8, onClick = {
@@ -524,10 +541,10 @@ class MainActivity : ComponentActivity() {
                                     items(channels, key = { it.id }) { channel ->
                                         Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = CardColor)) {
                                             Column(Modifier.padding(14.dp)) {
-                                                Text(channel.phoneNumber.ifBlank { channel.label }, color = Color.White, style = MaterialTheme.typography.titleMedium)
-                                                Text("Connected Number", color = Color.LightGray)
-                                                Text("Status: ${channel.status}", color = Color.LightGray)
-                                                Text("Number is saved; WhatsApp Business authorization/provider setup is still required before the agent can send or receive messages.", color = Color(0xFFFBBF24), style = MaterialTheme.typography.bodySmall)
+                                                Text(channel.phoneNumber.ifBlank { channel.label }, color = primaryText, style = MaterialTheme.typography.titleMedium)
+                                                Text("Connected Number", color = secondaryText)
+                                                Text("Status: ${channel.status}", color = secondaryText)
+                                                Text("Number is saved; WhatsApp Business authorization/provider setup is still required before the agent can send or receive messages.", color = warningColor, style = MaterialTheme.typography.bodySmall)
                                                 if (channel.status != "disconnected") TextButton(enabled = !busy, onClick = {
                                                     busy = true
                                                     scope.launch { try {
