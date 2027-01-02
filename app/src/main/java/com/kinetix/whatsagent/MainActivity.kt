@@ -3,6 +3,7 @@ package com.kinetix.whatsagent
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
+import android.graphics.Bitmap
 import android.app.Activity
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
@@ -12,6 +13,8 @@ import com.google.firebase.auth.GoogleAuthProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -24,6 +27,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -51,6 +56,13 @@ Your responsibilities:
 """
 private data class Channel(val id: String, val label: String, val status: String, val phoneNumber: String = "")
 private data class Agent(val id: String, val name: String, val instructions: String, val status: String)
+
+private fun makeQrBitmap(value: String): Bitmap {
+    val matrix = QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, 640, 640)
+    return Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888).also { bitmap ->
+        for (y in 0 until 640) for (x in 0 until 640) bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+    }
+}
 
 private class WhatsAgentApi(private val base: String, private val anon: String) {
     private suspend fun request(path: String, method: String, token: String? = null, body: JSONObject? = null): JSONObject =
@@ -90,6 +102,10 @@ private class WhatsAgentApi(private val base: String, private val anon: String) 
         request("/functions/v1/whatsagent-api/v1/device-pairings", "POST", token, JSONObject().put("deviceName", deviceName))
     suspend fun getDevicePairing(token: String, id: String): JSONObject =
         request("/functions/v1/whatsagent-api/v1/device-pairings/$id", "GET", token)
+    suspend fun approveDevicePairing(token: String, id: String, code: String): JSONObject =
+        request("/functions/v1/whatsagent-api/v1/device-pairings/$id/approve", "POST", token, JSONObject().put("pairingCode", code))
+    suspend fun rejectDevicePairing(token: String, id: String): JSONObject =
+        request("/functions/v1/whatsagent-api/v1/device-pairings/$id", "DELETE", token)
     suspend fun createChannel(token: String, label: String, phoneNumber: String, agentId: String?) {
         val body = JSONObject().put("label", label).put("phoneNumber", phoneNumber)
         if (!agentId.isNullOrBlank()) body.put("agentId", agentId)
@@ -160,6 +176,8 @@ class MainActivity : ComponentActivity() {
             var pairingId by remember { mutableStateOf("") }
             var pairingPayload by remember { mutableStateOf("") }
             var pairingStatus by remember { mutableStateOf("") }
+            var approvePairingId by remember { mutableStateOf("") }
+            var approvePairingCode by remember { mutableStateOf("") }
             var agentName by remember { mutableStateOf(COMPANY_NAME) }
             var agentInstructions by remember { mutableStateOf(COMPANY_AGENT_INSTRUCTIONS) }
             var chatAgentId by remember { mutableStateOf<String?>(null) }
@@ -460,21 +478,49 @@ class MainActivity : ComponentActivity() {
                                 }) { Text("Generate Kinetix Device Pairing") }
                                 if (pairingCode.isNotBlank()) {
                                     Text("PAIRING CODE: $pairingCode", color = Mint, style = MaterialTheme.typography.titleLarge)
-                                    Text("QR payload: $pairingPayload", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                    Image(bitmap = remember(pairingPayload) { makeQrBitmap(pairingPayload).asImageBitmap() }, contentDescription = "Kinetix device pairing QR", modifier = Modifier.size(220.dp))
+                                    Text("Scan this Kinetix QR from another Kinetix WhatsAgent device, or enter the code below.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                     Text(pairingStatus, color = Color.LightGray)
-                                    OutlinedButton(enabled = !busy, onClick = {
-                                        busy = true
-                                        scope.launch {
-                                            try {
-                                                val result = api.getDevicePairing(accessToken ?: throw Exception("Sign in again."), pairingId)
-                                                pairingStatus = "Status: " + result.getJSONObject("pairing").optString("status")
-                                                status = "Pairing status refreshed."
-                                            } catch (e: Exception) { status = e.message ?: "Status check failed." }
-                                            busy = false
-                                        }
-                                    }) { Text("Check pairing status") }
-                                    Text("This Kinetix code is not a WhatsApp login code.", color = Color(0xFFFBBF24), style = MaterialTheme.typography.bodySmall)
+                                    Row {
+                                        OutlinedButton(enabled = !busy, onClick = {
+                                            busy = true
+                                            scope.launch {
+                                                try {
+                                                    val result = api.getDevicePairing(accessToken ?: throw Exception("Sign in again."), pairingId)
+                                                    pairingStatus = "Status: " + result.getJSONObject("pairing").optString("status")
+                                                    status = "Pairing status refreshed."
+                                                } catch (e: Exception) { status = e.message ?: "Status check failed." }
+                                                busy = false
+                                            }
+                                        }) { Text("Refresh status") }
+                                        OutlinedButton(enabled = !busy, onClick = {
+                                            busy = true
+                                            scope.launch {
+                                                try {
+                                                    api.rejectDevicePairing(accessToken ?: throw Exception("Sign in again."), pairingId)
+                                                    pairingStatus = "Revoked"
+                                                    status = "Pairing request rejected/revoked."
+                                                } catch (e: Exception) { status = e.message ?: "Reject failed." }
+                                                busy = false
+                                            }
+                                        }) { Text("Reject") }
+                                    }
+                                    Text("Kinetix app-device pairing only; this does not log in to WhatsApp.", color = Color(0xFFFBBF24), style = MaterialTheme.typography.bodySmall)
                                 }
+                                Text("Approve a pairing request on this signed-in device", color = Color.White, style = MaterialTheme.typography.titleSmall)
+                                OutlinedTextField(approvePairingId, { approvePairingId = it }, label = { Text("Pairing request ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                OutlinedTextField(approvePairingCode, { approvePairingCode = it.filter(Char::isDigit).take(8) }, label = { Text("8-digit pairing code") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                Button(enabled = !busy && approvePairingId.isNotBlank() && approvePairingCode.length == 8, onClick = {
+                                    busy = true
+                                    scope.launch {
+                                        try {
+                                            val result = api.approveDevicePairing(accessToken ?: throw Exception("Sign in again."), approvePairingId.trim(), approvePairingCode)
+                                            status = "Device pairing " + result.getJSONObject("pairing").optString("status") + ". Approved."
+                                            approvePairingId = ""; approvePairingCode = ""
+                                        } catch (e: Exception) { status = e.message ?: "Approval failed." }
+                                        busy = false
+                                    }
+                                }) { Text("Approve Device") }
                                 Spacer(Modifier.height(8.dp))
                                 LazyColumn {
                                     items(channels, key = { it.id }) { channel ->
