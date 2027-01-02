@@ -17,6 +17,9 @@ import com.google.firebase.auth.GoogleAuthProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.lazy.LazyColumn
@@ -159,6 +162,79 @@ private class WhatsAgentApi(private val base: String, private val anon: String) 
 }
 
 
+
+@Composable
+private fun KinetixSplashScreen() {
+    val deep = Color(0xFF020B09)
+    val green = Color(0xFF00E676)
+    val mint = Color(0xFF69F0AE)
+    Box(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier.size(126.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(34.dp),
+                    color = Color(0xFF06251A),
+                    border = androidx.compose.foundation.BorderStroke(2.dp, green)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            "K",
+                            color = green,
+                            style = MaterialTheme.typography.displayLarge,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier.align(Alignment.TopEnd).size(39.dp),
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = Color(0xFF0B3828),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, mint)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("AI", color = mint, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(26.dp))
+            Text("KINETIX", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+            Text("WHATSAGENT", color = green, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(9.dp))
+            Text("Your Smart WhatsApp AI Agent", color = Color(0xFFB8C8C0), style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(42.dp))
+            CircularProgressIndicator(color = green, trackColor = Color(0xFF17352A), strokeWidth = 4.dp)
+            Spacer(Modifier.height(17.dp))
+            Text("Loading your workspace...", color = Color.White, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(7.dp))
+            Text("Please wait", color = Color(0xFF9FB5AA), style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(46.dp))
+            HorizontalDivider(color = Color(0xFF164A34))
+            Spacer(Modifier.height(18.dp))
+            Text("KINETIX DIGITAL PVT LTD", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Web & App Development", color = mint, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(7.dp))
+            Text("Building Digital Experiences. Creating Tomorrow.", color = Color(0xFF91A99C), style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(26.dp))
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(0.72f).height(4.dp),
+                color = green,
+                trackColor = Color(0xFF183329)
+            )
+        }
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private var googleSignInCallback: ((String?, String?) -> Unit)? = null
 
@@ -192,6 +268,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
+            var showSplash by remember { mutableStateOf(true) }
+            LaunchedEffect(Unit) { delay(2200); showSplash = false }
             var email by remember { mutableStateOf("") }
             var darkMode by remember { mutableStateOf(getPreferences(MODE_PRIVATE).getBoolean("dark_mode", true)) }
             var password by remember { mutableStateOf("") }
@@ -228,7 +306,9 @@ class MainActivity : ComponentActivity() {
                          else lightColorScheme(primary = accent, background = pageBackground, surface = cardBackground, onSurface = primaryText)
             MaterialTheme(colorScheme = scheme) {
                 Surface(Modifier.fillMaxSize(), color = pageBackground) {
-                    Column(Modifier.fillMaxSize().padding(18.dp)) {
+                    if (showSplash) {
+                        KinetixSplashScreen()
+                    } else Column(Modifier.fillMaxSize().padding(18.dp)) {
                         Text("KINETIX", color = primaryText, style = MaterialTheme.typography.headlineSmall)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column {
