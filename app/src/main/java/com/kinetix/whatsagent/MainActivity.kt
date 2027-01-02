@@ -197,7 +197,7 @@ class MainActivity : ComponentActivity() {
             val cardBackground = if (darkMode) Color(0xFF17233B) else Color.White
             val primaryText = if (darkMode) Color.White else Color(0xFF172033)
             val secondaryText = if (darkMode) Color(0xFFCBD5E1) else Color(0xFF526174)
-            val warningColor = if (darkMode) warningColor else Color(0xFF9A6700)
+            val warningColor = if (darkMode) Color(0xFFFBBF24) else Color(0xFF9A6700)
             val scheme = if (darkMode) darkColorScheme(primary = accent, background = pageBackground, surface = cardBackground, onSurface = primaryText)
                          else lightColorScheme(primary = accent, background = pageBackground, surface = cardBackground, onSurface = primaryText)
             MaterialTheme(colorScheme = scheme) {
