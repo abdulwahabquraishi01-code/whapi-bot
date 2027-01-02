@@ -168,7 +168,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             var email by remember { mutableStateOf("") }
             var password by remember { mutableStateOf("") }
-            var channelLabel by remember { mutableStateOf("") }
             var channelPhone by remember { mutableStateOf("") }
             var selectedChannelAgentId by remember { mutableStateOf("") }
             var agentMenuExpanded by remember { mutableStateOf(false) }
@@ -322,7 +321,6 @@ class MainActivity : ComponentActivity() {
                                     } else {
                                         Text("CONNECT A PHONE NUMBER TO AN AI AGENT", color = Mint, style = MaterialTheme.typography.titleMedium)
                                         Text("Enter your WhatsApp Business number in international format, for example +923001234567.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                                        OutlinedTextField(channelLabel, { channelLabel = it }, label = { Text("Connection name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                         OutlinedTextField(channelPhone, { channelPhone = it }, label = { Text("Phone number (+country code)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                         Box {
                                             OutlinedButton(onClick = { agentMenuExpanded = true }, enabled = agents.any { it.status == "active" }) {
@@ -344,8 +342,8 @@ class MainActivity : ComponentActivity() {
                                                 try {
                                                     val client = api ?: throw Exception("Supabase settings missing.")
                                                     val token = accessToken ?: throw Exception("Sign in again.")
-                                                    client.createChannel(token, channelLabel.trim(), channelPhone.trim(), selectedChannelAgentId)
-                                                    channelLabel = ""; channelPhone = ""; channels = client.listChannels(token)
+                                                    client.createChannel(token, channelPhone.trim(), channelPhone.trim(), selectedChannelAgentId)
+                                                    channelPhone = ""; channels = client.listChannels(token)
                                                     status = "Number and AI Agent saved. Complete authorized WhatsApp Business onboarding before messaging is enabled."
                                                 } catch (e: Exception) { status = e.message ?: "Channel creation failed." }
                                                 busy = false
@@ -526,8 +524,8 @@ class MainActivity : ComponentActivity() {
                                     items(channels, key = { it.id }) { channel ->
                                         Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = CardColor)) {
                                             Column(Modifier.padding(14.dp)) {
-                                                Text(channel.label, color = Color.White, style = MaterialTheme.typography.titleMedium)
-                                                Text("Phone: ${channel.phoneNumber.ifBlank { "Not set" }}", color = Color.LightGray)
+                                                Text(channel.phoneNumber.ifBlank { channel.label }, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                                Text("Connected Number", color = Color.LightGray)
                                                 Text("Status: ${channel.status}", color = Color.LightGray)
                                                 Text("Number is saved; WhatsApp Business authorization/provider setup is still required before the agent can send or receive messages.", color = Color(0xFFFBBF24), style = MaterialTheme.typography.bodySmall)
                                                 if (channel.status != "disconnected") TextButton(enabled = !busy, onClick = {
