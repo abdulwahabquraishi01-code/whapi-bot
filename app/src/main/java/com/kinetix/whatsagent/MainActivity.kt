@@ -19,6 +19,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
@@ -177,36 +178,11 @@ private fun KinetixSplashScreen() {
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(
-                modifier = Modifier.size(126.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(34.dp),
-                    color = Color(0xFF06251A),
-                    border = androidx.compose.foundation.BorderStroke(2.dp, green)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            "K",
-                            color = green,
-                            style = MaterialTheme.typography.displayLarge,
-                            fontWeight = FontWeight.Black
-                        )
-                    }
-                }
-                Surface(
-                    modifier = Modifier.align(Alignment.TopEnd).size(39.dp),
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    color = Color(0xFF0B3828),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, mint)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("AI", color = mint, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+            Image(
+                painter = painterResource(id = R.drawable.ic_launcher),
+                contentDescription = "Kinetix WhatsAgent app logo",
+                modifier = Modifier.size(142.dp)
+            )
             Spacer(Modifier.height(26.dp))
             Text("KINETIX", color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
             Text("WHATSAGENT", color = green, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
