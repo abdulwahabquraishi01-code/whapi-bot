@@ -17,7 +17,7 @@ android {
 }
 dependencies {
  implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
- implementation("com.google.firebase:firebase-auth")
+ implementation("com.google.firebase:firebase-auth")\n implementation("com.google.firebase:firebase-firestore")
  implementation("com.google.android.gms:play-services-auth:21.3.0")
  implementation("com.google.zxing:core:3.5.3")
  implementation(platform("androidx.compose:compose-bom:2024.12.01"))
@@ -25,5 +25,5 @@ dependencies {
  implementation("androidx.compose.ui:ui")
  implementation("androidx.compose.material3:material3")
  implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
- implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+ implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")\n implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 }
