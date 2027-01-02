@@ -43,7 +43,7 @@ Your responsibilities:
 - If a detail is not provided in this company profile, say that it needs confirmation from the company team.
 - Direct users to the official website for further company information.
 """
-private data class Channel(val id: String, val label: String, val status: String)
+private data class Channel(val id: String, val label: String, val status: String, val phoneNumber: String = "")
 private data class Agent(val id: String, val name: String, val instructions: String, val status: String)
 
 private class WhatsAgentApi(private val base: String, private val anon: String) {
@@ -76,15 +76,17 @@ private class WhatsAgentApi(private val base: String, private val anon: String) 
         val a = request("/functions/v1/whatsagent-api/v1/connections", "GET", token).optJSONArray("connections")
         return (0 until (a?.length() ?: 0)).map { i ->
             val x = a!!.getJSONObject(i)
-            Channel(x.optString("id"), x.optString("label", "Channel"), x.optString("status", "pending"))
+            Channel(x.optString("id"), x.optString("label", "Channel"), x.optString("status", "pending"), x.optString("phone_number"))
         }
     }
     suspend fun createDevicePairing(token: String, deviceName: String): JSONObject =
         request("/functions/v1/whatsagent-api/v1/device-pairings", "POST", token, JSONObject().put("deviceName", deviceName))
     suspend fun getDevicePairing(token: String, id: String): JSONObject =
         request("/functions/v1/whatsagent-api/v1/device-pairings/$id", "GET", token)
-    suspend fun createChannel(token: String, label: String) {
-        request("/functions/v1/whatsagent-api/v1/connections", "POST", token, JSONObject().put("label", label))
+    suspend fun createChannel(token: String, label: String, phoneNumber: String, agentId: String?) {
+        val body = JSONObject().put("label", label).put("phoneNumber", phoneNumber)
+        if (!agentId.isNullOrBlank()) body.put("agentId", agentId)
+        request("/functions/v1/whatsagent-api/v1/connections", "POST", token, body)
     }
     suspend fun disconnect(token: String, id: String) {
         request("/functions/v1/whatsagent-api/v1/connections/$id", "DELETE", token)
@@ -121,6 +123,9 @@ class MainActivity : ComponentActivity() {
             var email by remember { mutableStateOf("") }
             var password by remember { mutableStateOf("") }
             var channelLabel by remember { mutableStateOf("") }
+            var channelPhone by remember { mutableStateOf("") }
+            var selectedChannelAgentId by remember { mutableStateOf("") }
+            var agentMenuExpanded by remember { mutableStateOf(false) }
             var pairingCode by remember { mutableStateOf("") }
             var pairingId by remember { mutableStateOf("") }
             var pairingPayload by remember { mutableStateOf("") }
@@ -251,20 +256,37 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }) { Text(if (busy) "Please wait..." else "Create agent") }
                                     } else {
-                                        OutlinedTextField(channelLabel, { channelLabel = it }, label = { Text("New channel label") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                        Button(enabled = !busy && channelLabel.isNotBlank(), onClick = {
+                                        Text("CONNECT A PHONE NUMBER TO AN AI AGENT", color = Mint, style = MaterialTheme.typography.titleMedium)
+                                        Text("Enter your WhatsApp Business number in international format, for example +923001234567.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                        OutlinedTextField(channelLabel, { channelLabel = it }, label = { Text("Connection name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        OutlinedTextField(channelPhone, { channelPhone = it }, label = { Text("Phone number (+country code)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        Box {
+                                            OutlinedButton(onClick = { agentMenuExpanded = true }, enabled = agents.any { it.status == "active" }) {
+                                                Text(agents.firstOrNull { it.id == selectedChannelAgentId }?.name ?: "Select AI Agent")
+                                            }
+                                            DropdownMenu(expanded = agentMenuExpanded, onDismissRequest = { agentMenuExpanded = false }) {
+                                                agents.filter { it.status == "active" }.forEach { item ->
+                                                    DropdownMenuItem(text = { Text(item.name) }, onClick = {
+                                                        selectedChannelAgentId = item.id
+                                                        agentMenuExpanded = false
+                                                    })
+                                                }
+                                            }
+                                        }
+                                        if (agents.none { it.status == "active" }) Text("Create and activate an AI Agent first.", color = Color(0xFFFBBF24), style = MaterialTheme.typography.bodySmall)
+                                        Button(enabled = !busy && channelLabel.isNotBlank() && channelPhone.matches(Regex("^\\+[1-9][0-9]{7,14}$")) && agents.any { it.id == selectedChannelAgentId && it.status == "active" }, onClick = {
                                             busy = true
                                             scope.launch {
                                                 try {
                                                     val client = api ?: throw Exception("Supabase settings missing.")
                                                     val token = accessToken ?: throw Exception("Sign in again.")
-                                                    client.createChannel(token, channelLabel.trim())
-                                                    channelLabel = ""; channels = client.listChannels(token)
-                                                    status = "Channel record created. WhatsApp transport is not yet connected."
+                                                    client.createChannel(token, channelLabel.trim(), channelPhone.trim(), selectedChannelAgentId)
+                                                    channelLabel = ""; channelPhone = ""; channels = client.listChannels(token)
+                                                    status = "Number and AI Agent saved. Complete authorized WhatsApp Business onboarding before messaging is enabled."
                                                 } catch (e: Exception) { status = e.message ?: "Channel creation failed." }
                                                 busy = false
                                             }
-                                        }) { Text("Add channel") }
+                                        }) { Text("Save Number & Agent") }
                                     }
                                     Row {
                                         OutlinedButton(enabled = !busy, onClick = {
@@ -413,8 +435,9 @@ class MainActivity : ComponentActivity() {
                                         Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = CardColor)) {
                                             Column(Modifier.padding(14.dp)) {
                                                 Text(channel.label, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                                Text("Phone: ${channel.phoneNumber.ifBlank { "Not set" }}", color = Color.LightGray)
                                                 Text("Status: ${channel.status}", color = Color.LightGray)
-                                                Text("WhatsApp connection provider is not configured yet.", color = Color(0xFFFBBF24), style = MaterialTheme.typography.bodySmall)
+                                                Text("Number is saved; WhatsApp Business authorization/provider setup is still required before the agent can send or receive messages.", color = Color(0xFFFBBF24), style = MaterialTheme.typography.bodySmall)
                                                 if (channel.status != "disconnected") TextButton(enabled = !busy, onClick = {
                                                     busy = true
                                                     scope.launch { try {
