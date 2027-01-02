@@ -90,6 +90,9 @@ private class WhatsAgentApi(private val base: String, private val anon: String) 
     suspend fun signup(email: String, password: String) {
         request("/auth/v1/signup", "POST", body = JSONObject().put("email", email).put("password", password))
     }
+    suspend fun sendPasswordReset(email: String) {
+        request("/auth/v1/recover", "POST", body = JSONObject().put("email", email))
+    }
     suspend fun loginWithGoogle(idToken: String): String = request("/auth/v1/token?grant_type=id_token", "POST", body = JSONObject().put("provider", "google").put("id_token", idToken)).getString("access_token")
     suspend fun listChannels(token: String): List<Channel> {
         val a = request("/functions/v1/whatsagent-api/v1/connections", "GET", token).optJSONArray("connections")
@@ -167,7 +170,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             var email by remember { mutableStateOf("") }
-            var darkMode by remember { mutableStateOf(true) }
+            var darkMode by remember { mutableStateOf(getPreferences(MODE_PRIVATE).getBoolean("dark_mode", true)) }
             var password by remember { mutableStateOf("") }
             var channelPhone by remember { mutableStateOf("") }
             var selectedChannelAgentId by remember { mutableStateOf("") }
@@ -209,7 +212,7 @@ class MainActivity : ComponentActivity() {
                                 Text("WHATSAGENT", color = accent, style = MaterialTheme.typography.titleMedium)
                                 Text("AI workspace by Kinetix Digital", color = secondaryText, style = MaterialTheme.typography.bodySmall)
                             }
-                            OutlinedButton(onClick = { darkMode = !darkMode }) {
+                            OutlinedButton(onClick = { darkMode = !darkMode; getPreferences(MODE_PRIVATE).edit().putBoolean("dark_mode", darkMode).apply() }) {
                                 Text(if (darkMode) "☀ Light mode" else "☾ Dark mode")
                             }
                         }
@@ -237,6 +240,16 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     }, modifier = Modifier.fillMaxWidth()) { Text("Continue with Google") }
+                                    TextButton(enabled = !busy && email.contains("@"), onClick = {
+                                        busy = true
+                                        scope.launch {
+                                            try {
+                                                api.sendPasswordReset(email.trim())
+                                                status = "Password reset email requested. Check your inbox."
+                                            } catch (e: Exception) { status = e.message ?: "Password reset request failed." }
+                                            busy = false
+                                        }
+                                    }) { Text("Forgot password?") }
                                     Row {
                                         Button(enabled = !busy, onClick = {
                                             busy = true
