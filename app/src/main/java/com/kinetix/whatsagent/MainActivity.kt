@@ -1,6 +1,8 @@
 package com.kinetix.whatsagent
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -354,6 +356,17 @@ class MainActivity : ComponentActivity() {
                                 if (agents.isEmpty()) Text("No agents yet. Create your first agent above.", color = Color.LightGray)
                             } else {
                                 Text("YOUR CHANNELS", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(8.dp))
+                                Button(onClick = {
+                                    try {
+                                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://web.whatsapp.com/")))
+                                        status = "WhatsApp Web opened. Scan its QR with WhatsApp on your phone. This browser login is separate from the app API."
+                                    } catch (e: Exception) {
+                                        status = "Could not open WhatsApp Web: " + (e.message ?: "Unknown error")
+                                    }
+                                }) { Text("Open WhatsApp Web") }
+                                Text("On your phone: WhatsApp → Linked Devices → Link a Device → scan the QR shown in your browser. This does not automatically connect the browser session to Kinetix WhatsAgent.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Spacer(Modifier.height(8.dp))
                                 LazyColumn {
                                     items(channels, key = { it.id }) { channel ->
                                         Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = CardColor)) {
