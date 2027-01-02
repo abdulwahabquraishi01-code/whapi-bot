@@ -9,6 +9,10 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.tasks.await
 import com.google.firebase.auth.GoogleAuthProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -56,6 +60,19 @@ Your responsibilities:
 """
 private data class Channel(val id: String, val label: String, val status: String, val phoneNumber: String = "")
 private data class Agent(val id: String, val name: String, val instructions: String, val status: String)
+
+private suspend fun saveFirebaseProfile(user: FirebaseUser) {
+    val profile = mapOf(
+        "uid" to user.uid,
+        "email" to (user.email ?: ""),
+        "displayName" to (user.displayName ?: ""),
+        "provider" to (user.providerData.lastOrNull()?.providerId ?: "password"),
+        "emailVerified" to user.isEmailVerified,
+        "updatedAt" to com.google.firebase.Timestamp.now()
+    )
+    FirebaseFirestore.getInstance().collection("users").document(user.uid)
+        .set(profile, SetOptions.merge()).await()
+}
 
 private fun makeQrBitmap(value: String): Bitmap {
     val matrix = QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, 640, 640)
@@ -154,7 +171,7 @@ class MainActivity : ComponentActivity() {
                 val token = account.idToken
                 if (resultCode == Activity.RESULT_OK && !token.isNullOrBlank()) {
                     val credential = GoogleAuthProvider.getCredential(token, null)
-                    FirebaseAuth.getInstance().signInWithCredential(credential).addOnSuccessListener { googleSignInCallback?.invoke(token, null); googleSignInCallback = null }.addOnFailureListener { googleSignInCallback?.invoke(null, it.message ?: "Firebase Google sign-in failed."); googleSignInCallback = null }
+                    FirebaseAuth.getInstance().signInWithCredential(credential).addOnSuccessListener { result ->\n                        kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {\n                            try { result.user?.let { saveFirebaseProfile(it) }; googleSignInCallback?.invoke(token, null) }\n                            catch (e: Exception) { googleSignInCallback?.invoke(null, e.message ?: "Could not save Firebase profile.") }\n                            googleSignInCallback = null\n                        }\n                    }.addOnFailureListener { googleSignInCallback?.invoke(null, it.message ?: "Firebase Google sign-in failed."); googleSignInCallback = null }
                 } else { googleSignInCallback?.invoke(null, "Google sign-in cancelled or no ID token returned."); googleSignInCallback = null }
             } catch (e: Exception) { googleSignInCallback?.invoke(null, e.message ?: "Google sign-in failed."); googleSignInCallback = null }
         }
@@ -244,8 +261,8 @@ class MainActivity : ComponentActivity() {
                                         busy = true
                                         scope.launch {
                                             try {
-                                                api.sendPasswordReset(email.trim())
-                                                status = "Password reset email requested. Check your inbox."
+                                                FirebaseAuth.getInstance().sendPasswordResetEmail(email.trim()).await()
+                                                status = "Firebase password reset email sent. Check your inbox."
                                             } catch (e: Exception) { status = e.message ?: "Password reset request failed." }
                                             busy = false
                                         }
