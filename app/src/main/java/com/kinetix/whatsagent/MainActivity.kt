@@ -222,15 +222,19 @@ class MainActivity : ComponentActivity() {
                 val account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
                 val token = account.idToken
                 if (resultCode == Activity.RESULT_OK && !token.isNullOrBlank()) {
+                    // Supabase is the workspace session provider. Do not block its Google
+                    // token exchange when the secondary Firebase profile sign-in fails.
+                    googleSignInCallback?.invoke(token, null)
+                    googleSignInCallback = null
                     val credential = GoogleAuthProvider.getCredential(token, null)
-                    FirebaseAuth.getInstance().signInWithCredential(credential).addOnSuccessListener { result ->
-                        kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
-                            try { result.user?.let { saveFirebaseProfile(it) }; googleSignInCallback?.invoke(token, null) }
-                            catch (e: Exception) { googleSignInCallback?.invoke(null, e.message ?: "Could not save Firebase profile.") }
-                            googleSignInCallback = null
+                    FirebaseAuth.getInstance().signInWithCredential(credential)
+                        .addOnSuccessListener { result ->
+                            kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
+                                try { result.user?.let { saveFirebaseProfile(it) } }
+                                catch (_: Exception) { /* Workspace sign-in remains valid. */ }
+                            }
                         }
-                    }.addOnFailureListener { googleSignInCallback?.invoke(null, it.message ?: "Firebase Google sign-in failed."); googleSignInCallback = null }
-                } else { googleSignInCallback?.invoke(null, "Google sign-in cancelled or no ID token returned."); googleSignInCallback = null }
+                } else { googleSignInCallback?.invoke(null, "Google sign-in cancelled or no ID token returned. Check the Android OAuth client and SHA-1 fingerprint in Firebase."); googleSignInCallback = null }
             } catch (e: Exception) { googleSignInCallback?.invoke(null, e.message ?: "Google sign-in failed."); googleSignInCallback = null }
         }
     }
@@ -334,20 +338,32 @@ class MainActivity : ComponentActivity() {
                                             busy = true
                                             scope.launch {
                                                 try {
-                                                    val firebaseResult = FirebaseAuth.getInstance().signInWithEmailAndPassword(email.trim(), password).await()
-                                                    val firebaseUser = firebaseResult.user ?: throw Exception("Firebase account was not found.")
-                                                    if (!firebaseUser.isEmailVerified) {
-                                                        firebaseUser.sendEmailVerification().await()
-                                                        throw Exception("Please verify your email. A verification email has been sent.")
-                                                    }
-                                                    saveFirebaseProfile(firebaseUser)
-                                                    val client = api
-                                                    val token = client.login(email.trim(), password)
-                                                    val ch = client.listChannels(token)
-                                                    val ag = client.listAgents(token)
+                                                    // Authenticate the workspace with Supabase first. Firebase is
+                                                    // a linked profile service and must not block a valid session.
+                                                    val token = api.login(email.trim(), password)
+                                                    val ch = api.listChannels(token)
+                                                    val ag = api.listAgents(token)
                                                     accessToken = token; channels = ch; agents = ag
-                                                    status = "Signed in. Agents and channels loaded from Supabase."
-                                                } catch (e: Exception) { status = e.message ?: "Sign-in failed." }
+                                                    status = "Signed in. Workspace loaded."
+                                                    try {
+                                                        val firebaseResult = FirebaseAuth.getInstance().signInWithEmailAndPassword(email.trim(), password).await()
+                                                        val firebaseUser = firebaseResult.user
+                                                        if (firebaseUser != null) {
+                                                            if (!firebaseUser.isEmailVerified) firebaseUser.sendEmailVerification().await()
+                                                            else saveFirebaseProfile(firebaseUser)
+                                                        }
+                                                    } catch (_: Exception) {
+                                                        status = "Signed in. Workspace loaded. Firebase profile needs linking; use the same email/password in Firebase."
+                                                    }
+                                                } catch (e: Exception) {
+                                                    val raw = e.message ?: "Sign-in failed."
+                                                    status = when {
+                                                        raw.contains("Invalid login credentials", true) -> "Email or password is incorrect, or this account has not been created in the workspace yet."
+                                                        raw.contains("Email not confirmed", true) -> "Please verify your email first, then sign in."
+                                                        raw.contains("Network", true) -> "Network error. Check your internet connection and try again."
+                                                        else -> raw
+                                                    }
+                                                }
                                                 busy = false
                                             }
                                         }) { Text("Sign in") }
@@ -356,14 +372,33 @@ class MainActivity : ComponentActivity() {
                                             busy = true
                                             scope.launch {
                                                 try {
-                                                    if (email.isBlank() || password.length < 6) throw Exception("Enter a valid email and a password with at least 6 characters.")
-                                                    val result = FirebaseAuth.getInstance().createUserWithEmailAndPassword(email.trim(), password).await()
-                                                    val firebaseUser = result.user ?: throw Exception("Firebase account creation failed.")
-                                                    firebaseUser.sendEmailVerification().await()
-                                                    saveFirebaseProfile(firebaseUser)
+                                                    if (email.isBlank() || !email.contains("@") || password.length < 6) throw Exception("Enter a valid email and a password with at least 6 characters.")
+                                                    // Create the workspace account first so a Firebase failure cannot
+                                                    // leave the user with an unusable half-created account.
                                                     api.signup(email.trim(), password)
-                                                    status = "Firebase account created. Verify your email, then sign in."
-                                                } catch (e: Exception) { status = e.message ?: "Sign-up failed." }
+                                                    try {
+                                                        val result = FirebaseAuth.getInstance().createUserWithEmailAndPassword(email.trim(), password).await()
+                                                        val firebaseUser = result.user
+                                                        if (firebaseUser != null) {
+                                                            firebaseUser.sendEmailVerification().await()
+                                                            saveFirebaseProfile(firebaseUser)
+                                                        }
+                                                    } catch (firebaseError: Exception) {
+                                                        status = "Workspace account created. Firebase profile setup needs attention: " + (firebaseError.message ?: "unknown Firebase error")
+                                                    }
+                                                    if (status.startsWith("Workspace account created.")) {
+                                                        status = status + " Check your email and verify it before signing in."
+                                                    } else {
+                                                        status = "Account created. Check your email and verify it before signing in."
+                                                    }
+                                                } catch (e: Exception) {
+                                                    val raw = e.message ?: "Sign-up failed."
+                                                    status = when {
+                                                        raw.contains("User already registered", true) -> "This email already has a workspace account. Sign in or reset your password."
+                                                        raw.contains("already in use", true) -> "This email is already registered. Try signing in."
+                                                        else -> raw
+                                                    }
+                                                }
                                                 busy = false
                                             }
                                         }) { Text("Sign up") }
