@@ -171,7 +171,13 @@ class MainActivity : ComponentActivity() {
                 val token = account.idToken
                 if (resultCode == Activity.RESULT_OK && !token.isNullOrBlank()) {
                     val credential = GoogleAuthProvider.getCredential(token, null)
-                    FirebaseAuth.getInstance().signInWithCredential(credential).addOnSuccessListener { result ->\n                        kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {\n                            try { result.user?.let { saveFirebaseProfile(it) }; googleSignInCallback?.invoke(token, null) }\n                            catch (e: Exception) { googleSignInCallback?.invoke(null, e.message ?: "Could not save Firebase profile.") }\n                            googleSignInCallback = null\n                        }\n                    }.addOnFailureListener { googleSignInCallback?.invoke(null, it.message ?: "Firebase Google sign-in failed."); googleSignInCallback = null }
+                    FirebaseAuth.getInstance().signInWithCredential(credential).addOnSuccessListener { result ->
+                        kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
+                            try { result.user?.let { saveFirebaseProfile(it) }; googleSignInCallback?.invoke(token, null) }
+                            catch (e: Exception) { googleSignInCallback?.invoke(null, e.message ?: "Could not save Firebase profile.") }
+                            googleSignInCallback = null
+                        }
+                    }.addOnFailureListener { googleSignInCallback?.invoke(null, it.message ?: "Firebase Google sign-in failed."); googleSignInCallback = null }
                 } else { googleSignInCallback?.invoke(null, "Google sign-in cancelled or no ID token returned."); googleSignInCallback = null }
             } catch (e: Exception) { googleSignInCallback?.invoke(null, e.message ?: "Google sign-in failed."); googleSignInCallback = null }
         }
@@ -272,6 +278,13 @@ class MainActivity : ComponentActivity() {
                                             busy = true
                                             scope.launch {
                                                 try {
+                                                    val firebaseResult = FirebaseAuth.getInstance().signInWithEmailAndPassword(email.trim(), password).await()
+                                                    val firebaseUser = firebaseResult.user ?: throw Exception("Firebase account was not found.")
+                                                    if (!firebaseUser.isEmailVerified) {
+                                                        firebaseUser.sendEmailVerification().await()
+                                                        throw Exception("Please verify your email. A verification email has been sent.")
+                                                    }
+                                                    saveFirebaseProfile(firebaseUser)
                                                     val client = api
                                                     val token = client.login(email.trim(), password)
                                                     val ch = client.listChannels(token)
@@ -287,9 +300,13 @@ class MainActivity : ComponentActivity() {
                                             busy = true
                                             scope.launch {
                                                 try {
-                                                    val client = api ?: throw Exception("Enter the Supabase public anon key.")
-                                                    client.signup(email.trim(), password)
-                                                    status = "Account created. Verify your email if confirmation is enabled."
+                                                    if (email.isBlank() || password.length < 6) throw Exception("Enter a valid email and a password with at least 6 characters.")
+                                                    val result = FirebaseAuth.getInstance().createUserWithEmailAndPassword(email.trim(), password).await()
+                                                    val firebaseUser = result.user ?: throw Exception("Firebase account creation failed.")
+                                                    firebaseUser.sendEmailVerification().await()
+                                                    saveFirebaseProfile(firebaseUser)
+                                                    api.signup(email.trim(), password)
+                                                    status = "Firebase account created. Verify your email, then sign in."
                                                 } catch (e: Exception) { status = e.message ?: "Sign-up failed." }
                                                 busy = false
                                             }
