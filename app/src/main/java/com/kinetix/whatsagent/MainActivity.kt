@@ -3,6 +3,12 @@ package com.kinetix.whatsagent
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
+import android.app.Activity
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -72,6 +78,7 @@ private class WhatsAgentApi(private val base: String, private val anon: String) 
     suspend fun signup(email: String, password: String) {
         request("/auth/v1/signup", "POST", body = JSONObject().put("email", email).put("password", password))
     }
+    suspend fun loginWithGoogle(idToken: String): String = request("/auth/v1/token?grant_type=id_token", "POST", body = JSONObject().put("provider", "google").put("id_token", idToken)).getString("access_token")
     suspend fun listChannels(token: String): List<Channel> {
         val a = request("/functions/v1/whatsagent-api/v1/connections", "GET", token).optJSONArray("connections")
         return (0 until (a?.length() ?: 0)).map { i ->
@@ -117,6 +124,29 @@ private class WhatsAgentApi(private val base: String, private val anon: String) 
 
 
 class MainActivity : ComponentActivity() {
+    private var googleSignInCallback: ((String?, String?) -> Unit)? = null
+
+    @Deprecated("Google Sign-In activity result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 701) {
+            try {
+                val account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
+                val token = account.idToken
+                if (resultCode == Activity.RESULT_OK && !token.isNullOrBlank()) {
+                    val credential = GoogleAuthProvider.getCredential(token, null)
+                    FirebaseAuth.getInstance().signInWithCredential(credential).addOnSuccessListener { googleSignInCallback?.invoke(token, null); googleSignInCallback = null }.addOnFailureListener { googleSignInCallback?.invoke(null, it.message ?: "Firebase Google sign-in failed."); googleSignInCallback = null }
+                } else { googleSignInCallback?.invoke(null, "Google sign-in cancelled or no ID token returned."); googleSignInCallback = null }
+            } catch (e: Exception) { googleSignInCallback?.invoke(null, e.message ?: "Google sign-in failed."); googleSignInCallback = null }
+        }
+    }
+
+    private fun startGoogleSignIn(callback: (String?, String?) -> Unit) {
+        googleSignInCallback = callback
+        val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(getString(R.string.default_web_client_id)).requestEmail().build()
+        startActivityForResult(GoogleSignIn.getClient(this, options).signInIntent, 701)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -157,6 +187,22 @@ class MainActivity : ComponentActivity() {
                                 if (accessToken == null) {
                                     OutlinedTextField(email, { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                     OutlinedTextField(password, { password = it }, label = { Text("Password") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+                                    Button(enabled = !busy, onClick = {
+                                        busy = true
+                                        startGoogleSignIn { googleToken, error ->
+                                            if (googleToken == null) { status = error ?: "Google sign-in failed."; busy = false }
+                                            else scope.launch {
+                                                try {
+                                                    val token = api.loginWithGoogle(googleToken)
+                                                    accessToken = token
+                                                    channels = api.listChannels(token)
+                                                    agents = api.listAgents(token)
+                                                    status = "Google sign-in successful. Workspace loaded."
+                                                } catch (e: Exception) { status = e.message ?: "Google account could not be linked to workspace." }
+                                                busy = false
+                                            }
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Continue with Google") }
                                     Row {
                                         Button(enabled = !busy, onClick = {
                                             busy = true
