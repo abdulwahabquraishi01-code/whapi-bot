@@ -176,8 +176,8 @@ class MainActivity : ComponentActivity() {
             var pairingId by remember { mutableStateOf("") }
             var pairingPayload by remember { mutableStateOf("") }
             var pairingStatus by remember { mutableStateOf("") }
-            var approvePairingId by remember { mutableStateOf("") }
-            var approvePairingCode by remember { mutableStateOf("") }
+            var approvePairingId by remember { mutableStateOf(intent?.data?.getQueryParameter("id").orEmpty()) }
+            var approvePairingCode by remember { mutableStateOf(intent?.data?.getQueryParameter("code").orEmpty()) }
             var agentName by remember { mutableStateOf(COMPANY_NAME) }
             var agentInstructions by remember { mutableStateOf(COMPANY_AGENT_INSTRUCTIONS) }
             var chatAgentId by remember { mutableStateOf<String?>(null) }
