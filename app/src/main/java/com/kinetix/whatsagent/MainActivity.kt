@@ -336,7 +336,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                         if (agents.none { it.status == "active" }) Text("Create and activate an AI Agent first.", color = Color(0xFFFBBF24), style = MaterialTheme.typography.bodySmall)
-                                        Button(enabled = !busy && channelLabel.isNotBlank() && channelPhone.matches(Regex("^\\+[1-9][0-9]{7,14}$")) && agents.any { it.id == selectedChannelAgentId && it.status == "active" }, onClick = {
+                                        Button(enabled = !busy && channelPhone.matches(Regex("^\\+[1-9][0-9]{7,14}$")) && agents.any { it.id == selectedChannelAgentId && it.status == "active" }, onClick = {
                                             busy = true
                                             scope.launch {
                                                 try {
